@@ -16,6 +16,14 @@
   const clockTime = document.getElementById("clock-time");
   const clockDate = document.getElementById("clock-date");
   const greeting = document.getElementById("greeting");
+  const worldClocksList = document.getElementById("world-clocks-list");
+  const clockAddBtn = document.getElementById("clock-add-btn");
+  const clockAddPanel = document.getElementById("clock-add-panel");
+  const clockAddCancel = document.getElementById("clock-add-cancel");
+  const clockLocationSearch = document.getElementById("clock-location-search");
+  const clockLocationResults = document.getElementById("clock-location-results");
+
+  const maxTimezoneClocks = window.maxTimezoneClocks || 5;
 
   let defaultLocation = window.initialLocation || {
     name: "Epsom, Surrey",
@@ -26,6 +34,7 @@
   let currentLocation = { ...defaultLocation };
 
   let searchTimeout = null;
+  let clockSearchTimeout = null;
   let weatherData = null;
   let selectedWeatherDate = null;
 
@@ -282,6 +291,186 @@
     if (hour < 12) message = "Good morning";
     else if (hour < 17) message = "Good afternoon";
     greeting.textContent = message;
+    updateWorldClocks();
+  }
+
+  function formatWorldClockTime(timezone) {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  }
+
+  function formatWorldClockOffset(timezone) {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: timezone,
+      timeZoneName: "shortOffset",
+    }).formatToParts(new Date());
+    const offset = parts.find((part) => part.type === "timeZoneName");
+    return offset ? offset.value.replace("GMT", "UTC") : "";
+  }
+
+  function updateWorldClocks() {
+    if (!worldClocksList) return;
+
+    worldClocksList.querySelectorAll(".world-clock").forEach((clockEl) => {
+      const timezone = clockEl.dataset.timezone;
+      if (!timezone) return;
+      const timeEl = clockEl.querySelector(".world-clock-time");
+      const offsetEl = clockEl.querySelector(".world-clock-offset");
+      if (timeEl) timeEl.textContent = formatWorldClockTime(timezone);
+      if (offsetEl) offsetEl.textContent = formatWorldClockOffset(timezone);
+    });
+  }
+
+  function updateClockAddButton() {
+    if (!clockAddBtn || !worldClocksList) return;
+    const count = worldClocksList.querySelectorAll(".world-clock").length;
+    clockAddBtn.disabled = count >= maxTimezoneClocks;
+    clockAddBtn.title = count >= maxTimezoneClocks
+      ? `Maximum of ${maxTimezoneClocks} clocks`
+      : "Add timezone";
+  }
+
+  function updateWorldClocksEmptyState() {
+    if (!worldClocksList) return;
+    const hasClocks = worldClocksList.querySelector(".world-clock");
+    let emptyEl = worldClocksList.querySelector(".world-clocks-empty");
+    if (!hasClocks) {
+      if (!emptyEl) {
+        emptyEl = document.createElement("p");
+        emptyEl.className = "world-clocks-empty";
+        emptyEl.textContent = "Add up to 5 world clocks";
+        worldClocksList.appendChild(emptyEl);
+      }
+    } else if (emptyEl) {
+      emptyEl.remove();
+    }
+    updateClockAddButton();
+  }
+
+  function appendWorldClock(clock) {
+    const emptyEl = worldClocksList.querySelector(".world-clocks-empty");
+    if (emptyEl) emptyEl.remove();
+
+    const clockEl = document.createElement("div");
+    clockEl.className = "world-clock";
+    clockEl.dataset.id = clock.id;
+    clockEl.dataset.timezone = clock.timezone;
+    clockEl.innerHTML = `
+      <button type="button" class="world-clock-remove" aria-label="Remove ${escapeAttr(clock.name)}">&times;</button>
+      <span class="world-clock-name">${escapeHtml(clock.name)}</span>
+      <span class="world-clock-time">--:--</span>
+      <span class="world-clock-offset"></span>
+    `;
+    worldClocksList.appendChild(clockEl);
+    updateWorldClocks();
+    updateClockAddButton();
+  }
+
+  function showClockAddPanel() {
+    if (clockAddBtn.disabled) return;
+    clockAddPanel.hidden = false;
+    clockAddBtn.hidden = true;
+    clockLocationSearch.value = "";
+    clockLocationResults.hidden = true;
+    clockLocationSearch.focus();
+  }
+
+  function hideClockAddPanel() {
+    clockAddPanel.hidden = true;
+    clockAddBtn.hidden = false;
+    clockLocationSearch.value = "";
+    clockLocationResults.hidden = true;
+  }
+
+  function renderClockLocationResults(results) {
+    clockLocationResults.innerHTML = "";
+    if (!results.length) {
+      clockLocationResults.hidden = true;
+      return;
+    }
+
+    results.forEach((result) => {
+      const li = document.createElement("li");
+      li.textContent = result.name;
+      li.tabIndex = 0;
+      li.addEventListener("click", () => addWorldClock(result));
+      li.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") addWorldClock(result);
+      });
+      clockLocationResults.appendChild(li);
+    });
+    clockLocationResults.hidden = false;
+  }
+
+  async function addWorldClock(location) {
+    hideClockAddPanel();
+    try {
+      const res = await fetch("/api/clocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(location),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add clock");
+      appendWorldClock(data);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  function bindWorldClocks() {
+    if (!worldClocksList || !clockAddBtn) return;
+
+    updateWorldClocksEmptyState();
+    updateWorldClocks();
+
+    clockAddBtn.addEventListener("click", showClockAddPanel);
+    clockAddCancel.addEventListener("click", hideClockAddPanel);
+
+    clockLocationSearch.addEventListener("input", () => {
+      clearTimeout(clockSearchTimeout);
+      const query = clockLocationSearch.value.trim();
+      if (query.length < 2) {
+        clockLocationResults.hidden = true;
+        return;
+      }
+      clockSearchTimeout = setTimeout(async () => {
+        const results = await searchLocations(query);
+        renderClockLocationResults(results);
+      }, 300);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (
+        clockAddPanel.hidden ||
+        clockAddPanel.contains(e.target) ||
+        clockAddBtn.contains(e.target)
+      ) {
+        return;
+      }
+      hideClockAddPanel();
+    });
+
+    worldClocksList.addEventListener("click", async (e) => {
+      const btn = e.target.closest(".world-clock-remove");
+      if (!btn) return;
+      const clockEl = btn.closest(".world-clock");
+      const id = clockEl.dataset.id;
+      if (!confirm("Remove this clock?")) return;
+
+      try {
+        const res = await fetch(`/api/clocks/${id}`, { method: "DELETE" });
+        if (!res.ok) throw new Error("Failed to remove clock");
+        clockEl.remove();
+        updateWorldClocksEmptyState();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
   }
 
   function formatDay(dateStr) {
@@ -592,7 +781,10 @@
     const li = document.createElement("li");
     li.dataset.id = link.id;
     li.innerHTML = `
-      <a href="${escapeAttr(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)}</a>
+      <a href="${escapeAttr(link.url)}" target="_blank" rel="noopener noreferrer">
+        <span class="link-title">${escapeHtml(link.title)}</span>
+        <span class="link-url">${escapeHtml(link.url)}</span>
+      </a>
       <button type="button" class="delete-link" aria-label="Delete ${escapeAttr(link.title)}">&times;</button>
     `;
     linksList.appendChild(li);
@@ -621,6 +813,7 @@
     themeToggle.addEventListener("click", toggleTheme);
     bindLocationSearch();
     bindLinks();
+    bindWorldClocks();
 
     if (bingRefresh) {
       bingRefresh.addEventListener("click", loadBingPhoto);

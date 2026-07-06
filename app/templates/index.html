@@ -12,6 +12,35 @@
 <body>
   <div class="mesh-bg" aria-hidden="true"></div>
 
+  <section class="world-clocks-bar" aria-label="World clocks">
+    <div class="world-clocks-inner">
+      <div id="world-clocks-list" class="world-clocks-list">
+        {% for clock in clocks %}
+        <div class="world-clock" data-id="{{ clock.id }}" data-timezone="{{ clock.timezone }}">
+          <button type="button" class="world-clock-remove" aria-label="Remove {{ clock.name }}">&times;</button>
+          <span class="world-clock-name">{{ clock.name }}</span>
+          <span class="world-clock-time">--:--</span>
+          <span class="world-clock-offset"></span>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="world-clocks-actions">
+        <div id="clock-add-panel" class="clock-add-panel" hidden>
+          <div class="clock-add-search">
+            <input type="search" id="clock-location-search" placeholder="Search location..." autocomplete="off" aria-label="Search location for clock">
+            <ul id="clock-location-results" class="search-results" hidden></ul>
+          </div>
+          <button type="button" id="clock-add-cancel" class="btn-text">Cancel</button>
+        </div>
+        <button type="button" id="clock-add-btn" class="world-clock-add" aria-label="Add timezone clock" title="Add timezone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
   <header class="top-bar">
     <div class="brand">
       <span class="brand-icon" aria-hidden="true">
@@ -87,7 +116,10 @@
         <ul id="links-list" class="links-list">
           {% for link in links %}
           <li data-id="{{ link.id }}">
-            <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+            <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">
+              <span class="link-title">{{ link.title }}</span>
+              <span class="link-url">{{ link.url }}</span>
+            </a>
             <button type="button" class="delete-link" aria-label="Delete {{ link.title }}">&times;</button>
           </li>
           {% endfor %}
@@ -189,6 +221,7 @@
       latitude: {{ location.latitude if location else 51.336 }},
       longitude: {{ location.longitude if location else -0.267 }}
     };
+    window.maxTimezoneClocks = {{ max_clocks }};
   </script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

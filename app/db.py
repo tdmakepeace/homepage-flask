@@ -51,6 +51,16 @@ def init_db() -> None:
                 region TEXT NOT NULL DEFAULT 'world',
                 fetched_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS timezone_clocks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                timezone TEXT NOT NULL,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -150,6 +160,65 @@ def add_link(title: str, url: str) -> dict:
 def delete_link(link_id: int) -> bool:
     with get_connection() as conn:
         cursor = conn.execute("DELETE FROM links WHERE id = ?", (link_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+MAX_TIMEZONE_CLOCKS = 5
+
+
+def get_timezone_clocks() -> list[dict]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            """
+            SELECT id, name, timezone, latitude, longitude, position, created_at
+            FROM timezone_clocks
+            ORDER BY position, id
+            """
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def add_timezone_clock(
+    name: str, timezone: str, latitude: float, longitude: float
+) -> dict:
+    with get_connection() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM timezone_clocks").fetchone()[0]
+        if count >= MAX_TIMEZONE_CLOCKS:
+            raise ValueError(f"Maximum of {MAX_TIMEZONE_CLOCKS} clocks allowed")
+
+        existing = conn.execute(
+            "SELECT id FROM timezone_clocks WHERE timezone = ?",
+            (timezone,),
+        ).fetchone()
+        if existing:
+            raise ValueError("This timezone is already on your clocks")
+
+        position = conn.execute(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM timezone_clocks"
+        ).fetchone()[0]
+        created_at = utc_now_iso()
+        cursor = conn.execute(
+            """
+            INSERT INTO timezone_clocks (name, timezone, latitude, longitude, position, created_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (name, timezone, latitude, longitude, position, created_at),
+        )
+        conn.commit()
+        row = conn.execute(
+            """
+            SELECT id, name, timezone, latitude, longitude, position, created_at
+            FROM timezone_clocks WHERE id = ?
+            """,
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def delete_timezone_clock(clock_id: int) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM timezone_clocks WHERE id = ?", (clock_id,))
         conn.commit()
         return cursor.rowcount > 0
 

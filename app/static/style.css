@@ -73,6 +73,200 @@ body {
   animation: meshShift 20s ease-in-out infinite alternate;
 }
 
+.world-clocks-bar {
+  padding: 0.625rem clamp(1rem, 4vw, 2.5rem) 0;
+  max-width: 1400px;
+  margin: 0 auto;
+  animation: fadeIn 0.5s ease-out;
+}
+
+.world-clocks-inner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  min-height: 52px;
+}
+
+.world-clocks-list {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.world-clock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  flex-shrink: 0;
+  padding: 0.375rem 0.75rem 0.375rem 1.75rem;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  transition: border-color var(--transition);
+}
+
+[data-theme="light"] .world-clock {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+.world-clock:hover {
+  border-color: rgba(99, 102, 241, 0.35);
+}
+
+.world-clock-remove {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--transition), color var(--transition), background var(--transition);
+}
+
+.world-clock:hover .world-clock-remove,
+.world-clock-remove:focus-visible {
+  opacity: 1;
+}
+
+.world-clock-remove:hover {
+  color: var(--danger);
+  background: rgba(248, 113, 113, 0.12);
+}
+
+.world-clock-name {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.world-clock-time {
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.world-clock-offset {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.world-clocks-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.clock-add-panel {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.clock-add-search {
+  position: relative;
+  width: min(240px, 40vw);
+}
+
+.clock-add-search input {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--input-border);
+  border-radius: 10px;
+  background: var(--input-bg);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.clock-add-search input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-glow);
+}
+
+.world-clock-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px dashed var(--card-border);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color var(--transition), color var(--transition), background var(--transition);
+}
+
+.world-clock-add:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.world-clock-add:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.world-clock-add svg {
+  width: 16px;
+  height: 16px;
+}
+
+.btn-text {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  padding: 0.375rem 0.5rem;
+  border-radius: 8px;
+  white-space: nowrap;
+  transition: color var(--transition), background var(--transition);
+}
+
+.btn-text:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.world-clocks-empty {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  padding: 0.25rem 0.5rem;
+  white-space: nowrap;
+}
+
 @keyframes meshShift {
   0% { filter: hue-rotate(0deg); }
   100% { filter: hue-rotate(15deg); }
@@ -774,13 +968,29 @@ body {
 }
 
 .links-list a {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  flex: 1;
   color: var(--text-primary);
   text-decoration: none;
   font-size: 0.875rem;
-  font-weight: 500;
+  overflow: hidden;
+}
+
+.links-list .link-title {
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.links-list .link-url {
+  color: var(--text-muted);
+  font-weight: 400;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
 }
 
 .delete-link {
@@ -976,6 +1186,20 @@ body {
 }
 
 @media (max-width: 768px) {
+  .world-clocks-inner {
+    flex-wrap: wrap;
+  }
+
+  .clock-add-panel {
+    flex: 1 1 100%;
+    order: -1;
+  }
+
+  .clock-add-search {
+    flex: 1;
+    width: auto;
+  }
+
   .top-bar {
     flex-direction: column;
     align-items: flex-start;

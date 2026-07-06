@@ -64,9 +64,29 @@ def geocode_location(query: str) -> list[dict]:
                 "name": ", ".join(label_parts),
                 "latitude": item["latitude"],
                 "longitude": item["longitude"],
+                "timezone": item.get("timezone"),
             }
         )
     return results
+
+
+def get_timezone(latitude: float, longitude: float) -> str:
+    response = requests.get(
+        FORECAST_URL,
+        params={
+            "latitude": latitude,
+            "longitude": longitude,
+            "current": "temperature_2m",
+            "forecast_days": 1,
+            "timezone": "auto",
+        },
+        timeout=10,
+    )
+    response.raise_for_status()
+    timezone = response.json().get("timezone")
+    if not timezone:
+        raise ValueError("Could not determine timezone for this location")
+    return timezone
 
 
 def get_forecast(latitude: float, longitude: float) -> dict:

@@ -9,7 +9,7 @@ from app import db
 from app.history import get_today_history
 from app.news import get_news
 from app.photos import get_bing_photo, get_nasa_photo
-from app.weather import geocode_location, get_forecast
+from app.weather import geocode_location, get_forecast, get_timezone
 
 main_bp = Blueprint("main", __name__)
 
@@ -34,7 +34,14 @@ def _proxy_photo(data: dict) -> dict:
 def index():
     location = db.get_default_location()
     links = db.get_links()
-    return render_template("index.html", location=location, links=links)
+    clocks = db.get_timezone_clocks()
+    return render_template(
+        "index.html",
+        location=location,
+        links=links,
+        clocks=clocks,
+        max_clocks=db.MAX_TIMEZONE_CLOCKS,
+    )
 
 
 @main_bp.route("/api/weather")
@@ -162,3 +169,42 @@ def api_location_default():
 
     location = db.set_default_location(name, latitude, longitude)
     return jsonify(location)
+
+
+@main_bp.route("/api/clocks", methods=["GET"])
+def api_clocks_get():
+    return jsonify({"clocks": db.get_timezone_clocks(), "max": db.MAX_TIMEZONE_CLOCKS})
+
+
+@main_bp.route("/api/clocks", methods=["POST"])
+def api_clocks_post():
+    data = request.get_json(silent=True) or {}
+    name = (data.get("name") or "").strip()
+
+    try:
+        latitude = float(data.get("latitude"))
+        longitude = float(data.get("longitude"))
+    except (TypeError, ValueError):
+        return jsonify({"error": "name, latitude, and longitude are required"}), 400
+
+    if not name:
+        return jsonify({"error": "name is required"}), 400
+
+    timezone = (data.get("timezone") or "").strip()
+
+    try:
+        if not timezone:
+            timezone = get_timezone(latitude, longitude)
+        clock = db.add_timezone_clock(name, timezone, latitude, longitude)
+        return jsonify(clock), 201
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/clocks/<int:clock_id>", methods=["DELETE"])
+def api_clocks_delete(clock_id: int):
+    if db.delete_timezone_clock(clock_id):
+        return jsonify({"success": True})
+    return jsonify({"error": "Clock not found"}), 404

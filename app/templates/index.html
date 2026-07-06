@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="mesh-bg" aria-hidden="true"></div>
+
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 9.5L12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V9.5z"/>
+        </svg>
+      </span>
+      <div>
+        <h1>Home Dashboard</h1>
+        <p id="greeting">Welcome back</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="clock" aria-live="polite">
+        <span id="clock-time">--:--</span>
+        <span id="clock-date">Loading...</span>
+      </div>
+      <button id="theme-toggle" class="icon-btn" type="button" aria-label="Toggle theme">
+        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="4"/>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+        </svg>
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 14.5A8.5 8.5 0 1 1 9.5 3 7 7 0 0 0 21 14.5z"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="bento-grid">
+    <div class="grid-column grid-column-left">
+    <section class="card card-weather" id="weather-card" aria-labelledby="weather-title">
+      <div class="card-header">
+        <div class="card-title">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M17.5 19a4.5 4.5 0 0 0 0-9 5.8 5.8 0 0 0-11.3 1.5A4.5 4.5 0 0 0 6.5 19h11z"/>
+            </svg>
+          </span>
+          <h2 id="weather-title">Weather</h2>
+        </div>
+        <div class="location-search">
+          <input type="search" id="location-search" placeholder="Search location..." autocomplete="off" aria-label="Search location">
+          <ul id="location-results" class="search-results" hidden></ul>
+        </div>
+      </div>
+      <div class="card-body" id="weather-content"
+           data-lat="{{ location.latitude if location else 51.336 }}"
+           data-lon="{{ location.longitude if location else -0.267 }}"
+           data-name="{{ location.name if location else 'Epsom, Surrey' }}">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+
+    <section class="card card-links" id="links-card" aria-labelledby="links-title">
+      <div class="card-header">
+        <div class="card-title">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10 13a5 5 0 0 1 7.07 0l1.41 1.41a5 5 0 0 1-7.07 7.07l-1.41-1.41"/>
+              <path d="M14 11a5 5 0 0 0-7.07 0L5.52 12.4a5 5 0 0 0 7.07 7.07L14 18.07"/>
+            </svg>
+          </span>
+          <h2 id="links-title">Quick Links</h2>
+        </div>
+      </div>
+      <div class="card-body">
+        <form id="add-link-form" class="add-link-form">
+          <input type="text" id="link-title" placeholder="Title" required aria-label="Link title">
+          <input type="url" id="link-url" placeholder="https://example.com" required aria-label="Link URL">
+          <button type="submit" class="btn-primary">Add</button>
+        </form>
+        <ul id="links-list" class="links-list">
+          {% for link in links %}
+          <li data-id="{{ link.id }}">
+            <a href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.title }}</a>
+            <button type="button" class="delete-link" aria-label="Delete {{ link.title }}">&times;</button>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+
+    <section class="card card-photo" id="bing-card" aria-labelledby="bing-title">
+      <div class="card-header">
+        <div class="card-title">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="3"/>
+              <circle cx="8.5" cy="8.5" r="1.5"/>
+              <path d="M21 15l-5-5L5 21"/>
+            </svg>
+          </span>
+          <h2 id="bing-title">Bing Daily</h2>
+        </div>
+        <button id="bing-refresh" class="btn-refresh" type="button" aria-label="Get a new Bing photo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v5h-5"/>
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+      <div class="card-body" id="bing-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+
+    <section class="card card-photo" id="nasa-card" aria-labelledby="nasa-title">
+      <div class="card-header">
+        <div class="card-title">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2a10 10 0 1 0 10 10"/>
+              <path d="M12 2a10 10 0 0 1 10 10"/>
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M12 2v3M22 12h-3"/>
+            </svg>
+          </span>
+          <h2 id="nasa-title">NASA Picture</h2>
+        </div>
+        <button id="nasa-refresh" class="btn-refresh" type="button" aria-label="Get a new NASA photo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+            <path d="M21 3v5h-5"/>
+          </svg>
+          <span>Refresh</span>
+        </button>
+      </div>
+      <div class="card-body" id="nasa-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+    </div>
+
+    <div class="grid-column grid-column-right">
+    <section class="card card-history" id="history-card" aria-labelledby="history-title">
+      <div class="card-header">
+        <div class="card-title">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="9"/>
+              <path d="M12 7v5l3 2"/>
+            </svg>
+          </span>
+          <h2 id="history-title">On This Day</h2>
+        </div>
+      </div>
+      <div class="card-body" id="history-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+
+    <section class="card card-news" id="news-card" aria-labelledby="news-title">
+      <div class="card-header">
+        <div class="card-title">
+          <span class="card-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M4 6h16M4 10h16M4 14h10M4 18h8"/>
+            </svg>
+          </span>
+          <h2 id="news-title">BBC News</h2>
+        </div>
+      </div>
+      <div class="card-body" id="news-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+    </div>
+  </main>
+
+  <script>
+    window.initialLocation = {
+      name: {{ (location.name if location else "Epsom, Surrey") | tojson }},
+      latitude: {{ location.latitude if location else 51.336 }},
+      longitude: {{ location.longitude if location else -0.267 }}
+    };
+  </script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

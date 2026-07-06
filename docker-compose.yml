@@ -1,0 +1,10 @@
+services:
+  homepage:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./db:/app/db
+    environment:
+      - DB_DIR=/app/db
+    restart: unless-stopped

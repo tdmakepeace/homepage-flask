@@ -88,7 +88,7 @@ flask run --host 0.0.0.0 --port 8000
 docker compose up --build
 ```
 
-Open [http://localhost:8000](http://localhost:8000).
+Open [http://localhost](http://localhost) (the container is published on host port **80**).
 
 The `./db` folder is volume-mapped to `/app/db` inside the container so your SQLite database, links, and cached history survive container rebuilds.
 

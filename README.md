@@ -40,6 +40,14 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - **Refresh** button fetches a new random APOD
 - Uses NASA's `DEMO_KEY` by default; set your own key via the `nasa_api_key` setting or the `NASA_API_KEY` environment variable to raise rate limits
 
+### 7. Stock Ticker
+- A ticker line across the top of the dashboard for the markets you follow
+- **Search** any symbol or company name and add it to the line
+- Each pill shows the live price and the day's change (green up / red down), refreshed every 30 seconds while the page is open
+- Click a stock to open a **pop-out chart** with selectable ranges: **1D**, **1W**, **1M**, **1Y**, **5Y**
+- Hover the chart for a price/time tooltip
+- Powered by Yahoo Finance's public endpoints (no API key), proxied server-side
+
 ### UI
 - Modern dark-first design with light mode toggle
 - Glassmorphism cards on an animated gradient background
@@ -120,6 +128,8 @@ db/homepage.db
 | `locations` | Saved weather locations (Epsom seeded by default) |
 | `settings` | Key/value store for future API keys and credentials |
 | `history_events` | Cached Wikipedia "On This Day" events |
+| `timezone_clocks` | Saved world-clock timezones |
+| `stocks` | Saved stock ticker symbols |
 
 When running via Docker, mount `./db:/app/db` (configured in `docker-compose.yml`) to keep data persistent on your host machine.
 
@@ -171,6 +181,12 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `POST` | `/api/links` | Add a quick link |
 | `DELETE` | `/api/links/<id>` | Delete a quick link |
 | `POST` | `/api/location/default` | Set default weather location |
+| `GET` | `/api/stocks` | List saved ticker symbols |
+| `POST` | `/api/stocks` | Add a symbol to the ticker |
+| `DELETE` | `/api/stocks/<id>` | Remove a symbol |
+| `GET` | `/api/stocks/search?q=` | Search symbols / companies |
+| `GET` | `/api/stocks/quotes?symbols=` | Live quotes for symbols |
+| `GET` | `/api/stocks/history?symbol=&range=` | Price history (`1d`,`1w`,`1mo`,`1y`,`5y`) |
 
 ## Project Structure
 
@@ -184,6 +200,7 @@ Homepage/
 │   ├── news.py          # BBC RSS integration
 │   ├── history.py       # Wikipedia On This Day
 │   ├── photos.py        # Bing + NASA photo integrations
+│   ├── stocks.py        # Yahoo Finance stock search/quotes/history
 │   ├── scheduler.py     # Daily 07:00 refresh job
 │   ├── routes.py        # Routes and API
 │   ├── templates/
@@ -212,6 +229,7 @@ Homepage/
 - **History:** [Wikipedia On This Day API](https://www.mediawiki.org/wiki/API:Main_page) — refreshed daily and cached locally
 - **Bing Daily:** [Bing HPImageArchive](https://www.bing.com/) — daily wallpaper, proxied server-side
 - **NASA Picture:** [NASA APOD API](https://api.nasa.gov/) — Astronomy Picture of the Day
+- **Stocks:** [Yahoo Finance](https://finance.yahoo.com/) — public quote, search, and chart endpoints, proxied server-side (no API key; for personal/educational use)
 
 ## Screenshot
 

@@ -41,6 +41,41 @@
     </div>
   </section>
 
+  <section class="stocks-bar" aria-label="Stock ticker">
+    <div class="stocks-inner">
+      <span class="stocks-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 17l6-6 4 4 8-8"/>
+          <path d="M21 7v5h-5"/>
+        </svg>
+      </span>
+      <div id="stocks-list" class="stocks-list">
+        {% for stock in stocks %}
+        <button type="button" class="stock-ticker" data-id="{{ stock.id }}" data-symbol="{{ stock.symbol }}" data-name="{{ stock.name }}">
+          <span class="stock-remove" role="button" tabindex="0" aria-label="Remove {{ stock.symbol }}">&times;</span>
+          <span class="stock-symbol">{{ stock.symbol }}</span>
+          <span class="stock-price">--</span>
+          <span class="stock-change">--</span>
+        </button>
+        {% endfor %}
+      </div>
+      <div class="stocks-actions">
+        <div id="stock-add-panel" class="stock-add-panel" hidden>
+          <div class="stock-add-search">
+            <input type="search" id="stock-search" placeholder="Search symbol or company..." autocomplete="off" aria-label="Search stock symbol">
+            <ul id="stock-results" class="search-results" hidden></ul>
+          </div>
+          <button type="button" id="stock-add-cancel" class="btn-text">Cancel</button>
+        </div>
+        <button type="button" id="stock-add-btn" class="world-clock-add" aria-label="Add stock" title="Add stock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 5v14M5 12h14"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </section>
+
   <header class="top-bar">
     <div class="brand">
       <span class="brand-icon" aria-hidden="true">
@@ -215,6 +250,35 @@
     </div>
   </main>
 
+  <div id="stock-modal" class="stock-modal" hidden>
+    <div class="stock-modal-backdrop" data-close="true"></div>
+    <div class="stock-modal-card" role="dialog" aria-modal="true" aria-labelledby="stock-modal-symbol">
+      <button type="button" class="stock-modal-close" aria-label="Close">&times;</button>
+      <div class="stock-modal-head">
+        <div class="stock-modal-heading">
+          <h2 id="stock-modal-symbol">--</h2>
+          <p id="stock-modal-name" class="stock-modal-name">--</p>
+        </div>
+        <div class="stock-modal-quote">
+          <span id="stock-modal-price" class="stock-modal-price">--</span>
+          <span id="stock-modal-change" class="stock-modal-change">--</span>
+        </div>
+      </div>
+      <div class="range-tabs" role="tablist" aria-label="Chart range">
+        <button type="button" class="range-tab is-active" data-range="1d">1D</button>
+        <button type="button" class="range-tab" data-range="1w">1W</button>
+        <button type="button" class="range-tab" data-range="1mo">1M</button>
+        <button type="button" class="range-tab" data-range="1y">1Y</button>
+        <button type="button" class="range-tab" data-range="5y">5Y</button>
+      </div>
+      <div class="stock-chart-wrap">
+        <canvas id="stock-chart"></canvas>
+        <div id="stock-chart-tooltip" class="stock-chart-tooltip" hidden></div>
+        <div id="stock-chart-status" class="stock-chart-status"></div>
+      </div>
+    </div>
+  </div>
+
   <script>
     window.initialLocation = {
       name: {{ (location.name if location else "Epsom, Surrey") | tojson }},
@@ -222,6 +286,7 @@
       longitude: {{ location.longitude if location else -0.267 }}
     };
     window.maxTimezoneClocks = {{ max_clocks }};
+    window.maxStocks = {{ max_stocks }};
   </script>
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

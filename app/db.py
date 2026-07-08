@@ -61,6 +61,14 @@ def init_db() -> None:
                 position INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS stocks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                symbol TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                position INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -219,6 +227,52 @@ def add_timezone_clock(
 def delete_timezone_clock(clock_id: int) -> bool:
     with get_connection() as conn:
         cursor = conn.execute("DELETE FROM timezone_clocks WHERE id = ?", (clock_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+MAX_STOCKS = 12
+
+
+def get_stocks() -> list[dict]:
+    with get_connection() as conn:
+        rows = conn.execute(
+            "SELECT id, symbol, name, position, created_at FROM stocks ORDER BY position, id"
+        ).fetchall()
+        return [dict(row) for row in rows]
+
+
+def add_stock(symbol: str, name: str) -> dict:
+    symbol = symbol.strip().upper()
+    with get_connection() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM stocks").fetchone()[0]
+        if count >= MAX_STOCKS:
+            raise ValueError(f"Maximum of {MAX_STOCKS} stocks allowed")
+
+        existing = conn.execute(
+            "SELECT id FROM stocks WHERE symbol = ?", (symbol,)
+        ).fetchone()
+        if existing:
+            raise ValueError("This symbol is already on your ticker")
+
+        position = conn.execute(
+            "SELECT COALESCE(MAX(position), 0) + 1 FROM stocks"
+        ).fetchone()[0]
+        cursor = conn.execute(
+            "INSERT INTO stocks (symbol, name, position, created_at) VALUES (?, ?, ?, ?)",
+            (symbol, name.strip(), position, utc_now_iso()),
+        )
+        conn.commit()
+        row = conn.execute(
+            "SELECT id, symbol, name, position, created_at FROM stocks WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
+
+def delete_stock(stock_id: int) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM stocks WHERE id = ?", (stock_id,))
         conn.commit()
         return cursor.rowcount > 0
 

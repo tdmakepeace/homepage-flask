@@ -9,6 +9,7 @@ from app import db
 from app.history import get_today_history
 from app.news import get_news
 from app.photos import get_bing_photo, get_nasa_photo
+from app.stocks import RANGE_MAP, get_history, get_quotes, search_symbols
 from app.weather import geocode_location, get_forecast, get_timezone
 
 main_bp = Blueprint("main", __name__)
@@ -35,12 +36,15 @@ def index():
     location = db.get_default_location()
     links = db.get_links()
     clocks = db.get_timezone_clocks()
+    stocks = db.get_stocks()
     return render_template(
         "index.html",
         location=location,
         links=links,
         clocks=clocks,
         max_clocks=db.MAX_TIMEZONE_CLOCKS,
+        stocks=stocks,
+        max_stocks=db.MAX_STOCKS,
     )
 
 
@@ -208,3 +212,80 @@ def api_clocks_delete(clock_id: int):
     if db.delete_timezone_clock(clock_id):
         return jsonify({"success": True})
     return jsonify({"error": "Clock not found"}), 404
+
+
+@main_bp.route("/api/stocks", methods=["GET"])
+def api_stocks_get():
+    return jsonify({"stocks": db.get_stocks(), "max": db.MAX_STOCKS})
+
+
+@main_bp.route("/api/stocks", methods=["POST"])
+def api_stocks_post():
+    data = request.get_json(silent=True) or {}
+    symbol = (data.get("symbol") or "").strip().upper()
+    name = (data.get("name") or "").strip() or symbol
+
+    if not symbol:
+        return jsonify({"error": "symbol is required"}), 400
+
+    try:
+        stock = db.add_stock(symbol, name)
+        return jsonify(stock), 201
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/stocks/<int:stock_id>", methods=["DELETE"])
+def api_stocks_delete(stock_id: int):
+    if db.delete_stock(stock_id):
+        return jsonify({"success": True})
+    return jsonify({"error": "Stock not found"}), 404
+
+
+@main_bp.route("/api/stocks/search")
+def api_stocks_search():
+    query = request.args.get("q", "").strip()
+    if not query:
+        return jsonify({"results": []})
+
+    try:
+        return jsonify({"results": search_symbols(query)})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/stocks/quotes")
+def api_stocks_quotes():
+    symbols_param = request.args.get("symbols", "").strip()
+    if symbols_param:
+        symbols = [s.strip().upper() for s in symbols_param.split(",") if s.strip()]
+    else:
+        symbols = [s["symbol"] for s in db.get_stocks()]
+
+    if not symbols:
+        return jsonify({"quotes": []})
+
+    try:
+        return jsonify({"quotes": get_quotes(symbols)})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/stocks/history")
+def api_stocks_history():
+    symbol = request.args.get("symbol", "").strip().upper()
+    range_key = request.args.get("range", "1mo").strip()
+
+    if not symbol:
+        return jsonify({"error": "symbol is required"}), 400
+    if range_key not in RANGE_MAP:
+        return jsonify({"error": "invalid range"}), 400
+
+    try:
+        return jsonify(get_history(symbol, range_key))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502

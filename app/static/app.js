@@ -23,7 +23,30 @@
   const clockLocationSearch = document.getElementById("clock-location-search");
   const clockLocationResults = document.getElementById("clock-location-results");
 
+  const stocksList = document.getElementById("stocks-list");
+  const stockAddBtn = document.getElementById("stock-add-btn");
+  const stockAddPanel = document.getElementById("stock-add-panel");
+  const stockAddCancel = document.getElementById("stock-add-cancel");
+  const stockSearch = document.getElementById("stock-search");
+  const stockResults = document.getElementById("stock-results");
+  const stockModal = document.getElementById("stock-modal");
+  const stockChartCanvas = document.getElementById("stock-chart");
+  const stockChartTooltip = document.getElementById("stock-chart-tooltip");
+  const stockChartStatus = document.getElementById("stock-chart-status");
+  const worldClocksBar = document.querySelector(".world-clocks-bar");
+  const stocksBar = document.querySelector(".stocks-bar");
+
   const maxTimezoneClocks = window.maxTimezoneClocks || 5;
+  const maxStocks = window.maxStocks || 12;
+
+  let stockSearchTimeout = null;
+  let stockQuotesTimer = null;
+  let weatherRefreshTimer = null;
+  let clocksCarousel = null;
+  let stocksCarousel = null;
+  let activeStock = null;
+  let activeRange = "1d";
+  let currentChart = null;
 
   let defaultLocation = window.initialLocation || {
     name: "Epsom, Surrey",
@@ -244,8 +267,8 @@
     }
   }
 
-  async function loadWeather() {
-    showSkeleton(weatherContent);
+  async function loadWeather(background = false) {
+    if (!background) showSkeleton(weatherContent);
     try {
       const res = await fetch(
         `/api/weather?lat=${currentLocation.latitude}&lon=${currentLocation.longitude}`
@@ -257,7 +280,9 @@
       }
       renderWeather();
     } catch (err) {
-      weatherContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      if (!background) {
+        weatherContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
     }
   }
 
@@ -365,17 +390,155 @@
       <span class="world-clock-time">--:--</span>
       <span class="world-clock-offset"></span>
     `;
-    worldClocksList.appendChild(clockEl);
+    const track = clocksCarousel?.track || worldClocksList;
+    track.appendChild(clockEl);
     updateWorldClocks();
     updateClockAddButton();
   }
 
+  function getCarouselTrack(listEl, trackClass, itemSelector) {
+    let track = listEl.querySelector(`:scope > .${trackClass}`);
+    if (!track) {
+      track = document.createElement("div");
+      track.className = trackClass;
+      listEl.querySelectorAll(itemSelector).forEach((item) => track.appendChild(item));
+      listEl.insertBefore(track, listEl.firstChild);
+    }
+    return track;
+  }
+
+  // Continuous seamless loop ("marquee"): items glide at a constant speed and
+  // wrap around endlessly by duplicating the set, so there is no stop/jump-back.
+  function bindCarouselMarquee(listEl, { trackClass, itemSelector, speed = 40 }) {
+    if (!listEl) return null;
+
+    const track = getCarouselTrack(listEl, trackClass, itemSelector);
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    track.style.transition = "none";
+
+    let offset = 0;
+    let setWidth = 0;
+    let rafId = null;
+    let lastTs = 0;
+    let hovered = false;
+    let active = false;
+
+    function realItems() {
+      return Array.from(track.children).filter(
+        (c) => c.nodeType === 1 && c.matches(itemSelector) && !c.hasAttribute("data-carousel-clone")
+      );
+    }
+
+    function removeClones() {
+      track.querySelectorAll("[data-carousel-clone]").forEach((el) => el.remove());
+    }
+
+    function gap() {
+      return parseFloat(getComputedStyle(track).gap) || 8;
+    }
+
+    function needsMarquee(items) {
+      if (items.length < 2) return false;
+      const visual =
+        items.reduce((sum, el) => sum + el.offsetWidth, 0) + gap() * (items.length - 1);
+      return visual > listEl.clientWidth + 1;
+    }
+
+    function tick(ts) {
+      const dt = lastTs ? (ts - lastTs) / 1000 : 0;
+      lastTs = ts;
+      if (!hovered && !document.hidden && setWidth > 0) {
+        offset += speed * dt;
+        if (offset >= setWidth) offset -= setWidth;
+        track.style.transform = `translateX(${-offset}px)`;
+      }
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function stop() {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = null;
+      lastTs = 0;
+    }
+
+    function start() {
+      if (reduceMotion || !active || rafId) return;
+      lastTs = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function refresh() {
+      removeClones();
+      offset = 0;
+      track.style.transform = "";
+
+      const items = realItems();
+      active = needsMarquee(items);
+      if (!active) {
+        stop();
+        return;
+      }
+
+      items.forEach((item) => {
+        const clone = item.cloneNode(true);
+        clone.setAttribute("data-carousel-clone", "true");
+        clone.setAttribute("aria-hidden", "true");
+        track.appendChild(clone);
+      });
+
+      const firstClone = track.querySelector("[data-carousel-clone]");
+      setWidth = firstClone ? firstClone.offsetLeft - items[0].offsetLeft : 0;
+      if (setWidth <= 0) {
+        setWidth =
+          items.reduce((sum, el) => sum + el.offsetWidth, 0) + gap() * items.length;
+      }
+      start();
+    }
+
+    refresh();
+
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(refresh).observe(listEl);
+    }
+
+    if (typeof MutationObserver !== "undefined") {
+      const observer = new MutationObserver((mutations) => {
+        const realChange = mutations.some((m) =>
+          [...m.addedNodes, ...m.removedNodes].some(
+            (n) =>
+              n.nodeType === 1 &&
+              n.matches(itemSelector) &&
+              !n.hasAttribute("data-carousel-clone")
+          )
+        );
+        if (realChange) refresh();
+      });
+      observer.observe(track, { childList: true });
+    }
+
+    listEl.addEventListener("mouseenter", () => {
+      hovered = true;
+    });
+    listEl.addEventListener("mouseleave", () => {
+      hovered = false;
+    });
+    document.addEventListener("visibilitychange", () => {
+      lastTs = 0;
+    });
+    window.addEventListener("resize", refresh);
+
+    return { track, refresh, start, stop };
+  }
+
   function showClockAddPanel() {
     if (clockAddBtn.disabled) return;
+    hideStockAddPanel();
+    clocksCarousel?.stop();
     clockAddPanel.hidden = false;
     clockAddBtn.hidden = true;
     clockLocationSearch.value = "";
     clockLocationResults.hidden = true;
+    worldClocksBar?.classList.add("is-add-open");
     clockLocationSearch.focus();
   }
 
@@ -384,6 +547,8 @@
     clockAddBtn.hidden = false;
     clockLocationSearch.value = "";
     clockLocationResults.hidden = true;
+    worldClocksBar?.classList.remove("is-add-open");
+    clocksCarousel?.start();
   }
 
   function renderClockLocationResults(results) {
@@ -427,6 +592,10 @@
 
     updateWorldClocksEmptyState();
     updateWorldClocks();
+    clocksCarousel = bindCarouselMarquee(worldClocksList, {
+      trackClass: "world-clocks-track",
+      itemSelector: ".world-clock",
+    });
 
     clockAddBtn.addEventListener("click", showClockAddPanel);
     clockAddCancel.addEventListener("click", hideClockAddPanel);
@@ -805,6 +974,485 @@
       .replace(/>/g, "&gt;");
   }
 
+  const CURRENCY_SYMBOLS = {
+    USD: "$",
+    CAD: "$",
+    AUD: "$",
+    GBP: "£",
+    GBp: "p",
+    EUR: "€",
+    JPY: "¥",
+    CNY: "¥",
+    HKD: "$",
+    INR: "₹",
+  };
+
+  function currencyPrefix(currency) {
+    if (!currency) return "";
+    return CURRENCY_SYMBOLS[currency] || "";
+  }
+
+  function formatPrice(value, currency) {
+    if (value === null || value === undefined || Number.isNaN(value)) return "--";
+    const decimals = Math.abs(value) >= 1000 ? 0 : 2;
+    const num = value.toLocaleString("en-GB", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    const prefix = currencyPrefix(currency);
+    return prefix && prefix !== "p" ? `${prefix}${num}` : `${num}${prefix === "p" ? "p" : ""}`;
+  }
+
+  function formatChange(change, changePercent) {
+    if (change === null || change === undefined || Number.isNaN(change)) return "--";
+    const sign = change > 0 ? "+" : "";
+    const pct =
+      changePercent !== null && changePercent !== undefined
+        ? ` (${sign}${changePercent.toFixed(2)}%)`
+        : "";
+    return `${sign}${change.toFixed(2)}${pct}`;
+  }
+
+  function changeDirClass(change) {
+    if (change === null || change === undefined || Number.isNaN(change)) return "";
+    if (change > 0) return "is-up";
+    if (change < 0) return "is-down";
+    return "";
+  }
+
+  function updateStockAddButton() {
+    if (!stockAddBtn || !stocksList) return;
+    const count = stocksList.querySelectorAll(".stock-ticker").length;
+    stockAddBtn.disabled = count >= maxStocks;
+    stockAddBtn.title = count >= maxStocks ? `Maximum of ${maxStocks} stocks` : "Add stock";
+  }
+
+  function updateStocksEmptyState() {
+    if (!stocksList) return;
+    const hasStocks = stocksList.querySelector(".stock-ticker");
+    let emptyEl = stocksList.querySelector(".stocks-empty");
+    if (!hasStocks) {
+      if (!emptyEl) {
+        emptyEl = document.createElement("p");
+        emptyEl.className = "stocks-empty";
+        emptyEl.textContent = "Add stocks to track them here";
+        stocksList.appendChild(emptyEl);
+      }
+    } else if (emptyEl) {
+      emptyEl.remove();
+    }
+    updateStockAddButton();
+  }
+
+  function applyQuoteToTicker(el, quote) {
+    const priceEl = el.querySelector(".stock-price");
+    const changeEl = el.querySelector(".stock-change");
+    if (!quote || quote.error || quote.price === null || quote.price === undefined) {
+      priceEl.textContent = "n/a";
+      changeEl.textContent = "";
+      changeEl.className = "stock-change";
+      return;
+    }
+    priceEl.textContent = formatPrice(quote.price, quote.currency);
+    changeEl.textContent = formatChange(quote.change, quote.change_percent);
+    changeEl.className = `stock-change ${changeDirClass(quote.change)}`;
+    if (quote.name && (!el.dataset.name || el.dataset.name === el.dataset.symbol)) {
+      el.dataset.name = quote.name;
+    }
+  }
+
+  async function loadStockQuotes() {
+    const tickers = Array.from(stocksList.querySelectorAll(".stock-ticker"));
+    if (!tickers.length) return;
+    const symbols = tickers.map((t) => t.dataset.symbol);
+
+    try {
+      const res = await fetch(`/api/stocks/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const bySymbol = {};
+      (data.quotes || []).forEach((q) => {
+        if (q && q.symbol) bySymbol[q.symbol.toUpperCase()] = q;
+      });
+      tickers.forEach((t) => applyQuoteToTicker(t, bySymbol[t.dataset.symbol.toUpperCase()]));
+      stocksCarousel?.refresh();
+    } catch (err) {
+      /* silent: quotes refresh again on the next tick */
+    }
+  }
+
+  function appendStockTicker(stock) {
+    const emptyEl = stocksList.querySelector(".stocks-empty");
+    if (emptyEl) emptyEl.remove();
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "stock-ticker";
+    btn.dataset.id = stock.id;
+    btn.dataset.symbol = stock.symbol;
+    btn.dataset.name = stock.name || stock.symbol;
+    btn.innerHTML = `
+      <span class="stock-remove" role="button" tabindex="0" aria-label="Remove ${escapeAttr(stock.symbol)}">&times;</span>
+      <span class="stock-symbol">${escapeHtml(stock.symbol)}</span>
+      <span class="stock-price">--</span>
+      <span class="stock-change">--</span>
+    `;
+    const track = stocksCarousel?.track || stocksList;
+    track.appendChild(btn);
+    updateStockAddButton();
+    loadStockQuotes();
+  }
+
+  function showStockAddPanel() {
+    if (stockAddBtn.disabled) return;
+    hideClockAddPanel();
+    stocksCarousel?.stop();
+    stockAddPanel.hidden = false;
+    stockAddBtn.hidden = true;
+    stockSearch.value = "";
+    stockResults.hidden = true;
+    stocksBar?.classList.add("is-add-open");
+    stockSearch.focus();
+  }
+
+  function hideStockAddPanel() {
+    stockAddPanel.hidden = true;
+    stockAddBtn.hidden = false;
+    stockSearch.value = "";
+    stockResults.hidden = true;
+    stocksBar?.classList.remove("is-add-open");
+    stocksCarousel?.start();
+  }
+
+  async function searchStocks(query) {
+    const res = await fetch(`/api/stocks/search?q=${encodeURIComponent(query)}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return data.results || [];
+  }
+
+  function renderStockResults(results) {
+    stockResults.innerHTML = "";
+    if (!results.length) {
+      stockResults.hidden = true;
+      return;
+    }
+    results.forEach((result) => {
+      const li = document.createElement("li");
+      li.tabIndex = 0;
+      li.innerHTML = `
+        <span class="stock-result-symbol">${escapeHtml(result.symbol)}</span>
+        <span class="stock-result-name">${escapeHtml(result.name)}${result.exchange ? " · " + escapeHtml(result.exchange) : ""}</span>
+      `;
+      li.addEventListener("click", () => addStock(result));
+      li.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") addStock(result);
+      });
+      stockResults.appendChild(li);
+    });
+    stockResults.hidden = false;
+  }
+
+  async function addStock(result) {
+    hideStockAddPanel();
+    try {
+      const res = await fetch("/api/stocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ symbol: result.symbol, name: result.name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to add stock");
+      appendStockTicker(data);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  function bindStocks() {
+    if (!stocksList || !stockAddBtn) return;
+
+    updateStocksEmptyState();
+    loadStockQuotes();
+    clearInterval(stockQuotesTimer);
+    stockQuotesTimer = setInterval(loadStockQuotes, 30000);
+    stocksCarousel = bindCarouselMarquee(stocksList, {
+      trackClass: "stocks-track",
+      itemSelector: ".stock-ticker",
+    });
+
+    stockAddBtn.addEventListener("click", showStockAddPanel);
+    stockAddCancel.addEventListener("click", hideStockAddPanel);
+
+    stockSearch.addEventListener("input", () => {
+      clearTimeout(stockSearchTimeout);
+      const query = stockSearch.value.trim();
+      if (query.length < 1) {
+        stockResults.hidden = true;
+        return;
+      }
+      stockSearchTimeout = setTimeout(async () => {
+        const results = await searchStocks(query);
+        renderStockResults(results);
+      }, 300);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (
+        stockAddPanel.hidden ||
+        stockAddPanel.contains(e.target) ||
+        stockAddBtn.contains(e.target)
+      ) {
+        return;
+      }
+      hideStockAddPanel();
+    });
+
+    stocksList.addEventListener("click", async (e) => {
+      const removeBtn = e.target.closest(".stock-remove");
+      const ticker = e.target.closest(".stock-ticker");
+      if (!ticker) return;
+
+      if (removeBtn) {
+        e.stopPropagation();
+        if (!confirm(`Remove ${ticker.dataset.symbol}?`)) return;
+        try {
+          const res = await fetch(`/api/stocks/${ticker.dataset.id}`, { method: "DELETE" });
+          if (!res.ok) throw new Error("Failed to remove stock");
+          ticker.remove();
+          updateStocksEmptyState();
+        } catch (err) {
+          alert(err.message);
+        }
+        return;
+      }
+
+      openStockModal(ticker.dataset.symbol, ticker.dataset.name);
+    });
+  }
+
+  function openStockModal(symbol, name) {
+    activeStock = { symbol, name };
+    activeRange = "1d";
+    document.getElementById("stock-modal-symbol").textContent = symbol;
+    document.getElementById("stock-modal-name").textContent = name || "";
+    document.getElementById("stock-modal-price").textContent = "--";
+    const changeEl = document.getElementById("stock-modal-change");
+    changeEl.textContent = "";
+    changeEl.className = "stock-modal-change";
+
+    stockModal.querySelectorAll(".range-tab").forEach((tab) => {
+      tab.classList.toggle("is-active", tab.dataset.range === activeRange);
+    });
+
+    stockModal.hidden = false;
+    document.body.style.overflow = "hidden";
+    loadStockHistory();
+  }
+
+  function closeStockModal() {
+    stockModal.hidden = true;
+    document.body.style.overflow = "";
+    activeStock = null;
+    currentChart = null;
+    stockChartTooltip.hidden = true;
+  }
+
+  async function loadStockHistory() {
+    if (!activeStock) return;
+    const { symbol } = activeStock;
+    const range = activeRange;
+    currentChart = null;
+    stockChartTooltip.hidden = true;
+    stockChartStatus.textContent = "Loading…";
+    clearCanvas();
+
+    try {
+      const res = await fetch(
+        `/api/stocks/history?symbol=${encodeURIComponent(symbol)}&range=${range}`
+      );
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load chart");
+      if (activeStock.symbol !== symbol || activeRange !== range) return;
+
+      const priceEl = document.getElementById("stock-modal-price");
+      const changeEl = document.getElementById("stock-modal-change");
+      priceEl.textContent = formatPrice(data.price, data.currency);
+      changeEl.textContent = formatChange(data.change, data.change_percent);
+      changeEl.className = `stock-modal-change ${changeDirClass(data.change)}`;
+
+      if (!data.points || data.points.length < 2) {
+        stockChartStatus.textContent = "No chart data for this range.";
+        return;
+      }
+      stockChartStatus.textContent = "";
+      currentChart = {
+        points: data.points,
+        currency: data.currency,
+        up: (data.change ?? 0) >= 0,
+        range,
+      };
+      drawChart();
+    } catch (err) {
+      stockChartStatus.textContent = err.message;
+    }
+  }
+
+  function selectRange(range) {
+    if (range === activeRange) return;
+    activeRange = range;
+    stockModal.querySelectorAll(".range-tab").forEach((tab) => {
+      tab.classList.toggle("is-active", tab.dataset.range === range);
+    });
+    loadStockHistory();
+  }
+
+  function canvasContext() {
+    const ctx = stockChartCanvas.getContext("2d");
+    const ratio = window.devicePixelRatio || 1;
+    const rect = stockChartCanvas.getBoundingClientRect();
+    stockChartCanvas.width = Math.max(1, Math.round(rect.width * ratio));
+    stockChartCanvas.height = Math.max(1, Math.round(rect.height * ratio));
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    return { ctx, width: rect.width, height: rect.height };
+  }
+
+  function clearCanvas() {
+    const { ctx, width, height } = canvasContext();
+    ctx.clearRect(0, 0, width, height);
+  }
+
+  function chartGeometry(width, height) {
+    return { padX: 8, padTop: 12, padBottom: 22, width, height };
+  }
+
+  function chartPointToXY(index, value, geo, chart) {
+    const { points } = chart;
+    const values = points.map((p) => p.close);
+    const min = Math.min(...values);
+    const max = Math.max(...values);
+    const span = max - min || 1;
+    const plotW = geo.width - geo.padX * 2;
+    const plotH = geo.height - geo.padTop - geo.padBottom;
+    const x = geo.padX + (points.length === 1 ? 0 : (index / (points.length - 1)) * plotW);
+    const y = geo.padTop + (1 - (value - min) / span) * plotH;
+    return { x, y, min, max };
+  }
+
+  function drawChart() {
+    if (!currentChart) return;
+    const { ctx, width, height } = canvasContext();
+    ctx.clearRect(0, 0, width, height);
+    const geo = chartGeometry(width, height);
+    const { points } = currentChart;
+
+    const color = getComputedStyle(document.documentElement)
+      .getPropertyValue(currentChart.up ? "--up" : "--down")
+      .trim();
+
+    const coords = points.map((p, i) => {
+      const { x, y } = chartPointToXY(i, p.close, geo, currentChart);
+      return { x, y };
+    });
+
+    const gradient = ctx.createLinearGradient(0, geo.padTop, 0, height - geo.padBottom);
+    gradient.addColorStop(0, hexToRgba(color, 0.28));
+    gradient.addColorStop(1, hexToRgba(color, 0));
+
+    ctx.beginPath();
+    ctx.moveTo(coords[0].x, height - geo.padBottom);
+    coords.forEach((c) => ctx.lineTo(c.x, c.y));
+    ctx.lineTo(coords[coords.length - 1].x, height - geo.padBottom);
+    ctx.closePath();
+    ctx.fillStyle = gradient;
+    ctx.fill();
+
+    ctx.beginPath();
+    coords.forEach((c, i) => (i === 0 ? ctx.moveTo(c.x, c.y) : ctx.lineTo(c.x, c.y)));
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    currentChart.coords = coords;
+  }
+
+  function hexToRgba(hex, alpha) {
+    let h = hex.replace("#", "");
+    if (h.length === 3) h = h.split("").map((c) => c + c).join("");
+    const num = parseInt(h, 16);
+    const r = (num >> 16) & 255;
+    const g = (num >> 8) & 255;
+    const b = num & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function formatChartTime(ts, range) {
+    const date = new Date(ts * 1000);
+    if (range === "1d" || range === "1w") {
+      return date.toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  }
+
+  function handleChartHover(e) {
+    if (!currentChart || !currentChart.coords) {
+      stockChartTooltip.hidden = true;
+      return;
+    }
+    const rect = stockChartCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    let nearest = 0;
+    let best = Infinity;
+    currentChart.coords.forEach((c, i) => {
+      const d = Math.abs(c.x - x);
+      if (d < best) {
+        best = d;
+        nearest = i;
+      }
+    });
+    const point = currentChart.points[nearest];
+    const coord = currentChart.coords[nearest];
+    stockChartTooltip.hidden = false;
+    stockChartTooltip.style.left = `${coord.x}px`;
+    stockChartTooltip.style.top = `${coord.y}px`;
+    stockChartTooltip.innerHTML = `
+      <span class="tt-price">${formatPrice(point.close, currentChart.currency)}</span>
+      <span class="tt-time">${formatChartTime(point.t, currentChart.range)}</span>
+    `;
+  }
+
+  function bindStockModal() {
+    if (!stockModal) return;
+
+    stockModal.querySelector(".stock-modal-close").addEventListener("click", closeStockModal);
+    stockModal.querySelectorAll("[data-close]").forEach((el) => {
+      el.addEventListener("click", closeStockModal);
+    });
+
+    stockModal.querySelectorAll(".range-tab").forEach((tab) => {
+      tab.addEventListener("click", () => selectRange(tab.dataset.range));
+    });
+
+    stockChartCanvas.addEventListener("mousemove", handleChartHover);
+    stockChartCanvas.addEventListener("mouseleave", () => {
+      stockChartTooltip.hidden = true;
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !stockModal.hidden) closeStockModal();
+    });
+
+    window.addEventListener("resize", () => {
+      if (!stockModal.hidden && currentChart) drawChart();
+    });
+  }
+
   function init() {
     initTheme();
     updateClock();
@@ -814,6 +1462,8 @@
     bindLocationSearch();
     bindLinks();
     bindWorldClocks();
+    bindStocks();
+    bindStockModal();
 
     if (bingRefresh) {
       bingRefresh.addEventListener("click", loadBingPhoto);
@@ -825,6 +1475,8 @@
     locationSearch.placeholder = currentLocation.name;
 
     loadWeather();
+    clearInterval(weatherRefreshTimer);
+    weatherRefreshTimer = setInterval(() => loadWeather(true), 30 * 60 * 1000);
     loadNews();
     loadHistory();
     loadBingPhoto();

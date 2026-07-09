@@ -17,6 +17,7 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Latest **UK** and **World** headlines from official BBC RSS feeds
 - Thumbnail image per story (when provided by the feed)
 - Each headline links directly to the article on **bbc.co.uk**
+- Refreshes automatically every **2 hours** while the page is open
 
 ### 3. Quick Links
 - Add your own favourite links from the dashboard

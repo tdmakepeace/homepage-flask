@@ -42,6 +42,7 @@
   let stockSearchTimeout = null;
   let stockQuotesTimer = null;
   let weatherRefreshTimer = null;
+  let newsRefreshTimer = null;
   let clocksCarousel = null;
   let stocksCarousel = null;
   let activeStock = null;
@@ -651,8 +652,8 @@
     el.innerHTML = '<div class="skeleton-block"></div>';
   }
 
-  async function loadNews() {
-    showSkeleton(newsContent);
+  async function loadNews(background = false) {
+    if (!background) showSkeleton(newsContent);
     try {
       const res = await fetch("/api/news");
       if (!res.ok) throw new Error("Failed to load news");
@@ -698,7 +699,9 @@
         </div>
       `;
     } catch (err) {
-      newsContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      if (!background) {
+        newsContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
     }
   }
 
@@ -1478,6 +1481,8 @@
     clearInterval(weatherRefreshTimer);
     weatherRefreshTimer = setInterval(() => loadWeather(true), 30 * 60 * 1000);
     loadNews();
+    clearInterval(newsRefreshTimer);
+    newsRefreshTimer = setInterval(() => loadNews(true), 2 * 60 * 60 * 1000);
     loadHistory();
     loadBingPhoto();
     loadNasaPhoto();

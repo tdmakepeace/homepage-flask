@@ -1,6 +1,6 @@
 # Home Dashboard
 
-A personal Flask homepage dashboard with a modern glassmorphism UI. It brings together weather, BBC news, quick links, and historical "On This Day" events in a responsive bento-grid layout.
+A personal Flask homepage dashboard with a modern glassmorphism UI. It brings together weather, BBC news, Premiership and International Rugby, quick links, and historical "On This Day" events in a responsive bento-grid layout.
 
 ## Features
 
@@ -49,11 +49,39 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Hover the chart for a price/time tooltip
 - Powered by Yahoo Finance's public endpoints (no API key), proxied server-side
 
+### 8. Premiership Rugby
+- Upcoming **Premiership Rugby** fixtures, latest results, and the full league table
+- Top-four playoff places highlighted in the standings
+- Results are **cached locally**; use **Refresh** to pull the latest from ESPN
+- Collapsed by default (with Weather, On This Day, and BBC News); expand to load
+- Powered by ESPN's public rugby endpoints (no API key), proxied server-side
+
+### 9. International Rugby
+- Next **10** international fixtures and last **10** results
+- Covers Test matches, Six Nations, Rugby Championship, Nations Championship, Lions Tour, and World Cup
+- Competition label on each match; cached locally with a **Refresh** button
+- Collapsed by default; expand to load
+
 ### UI
 - Modern dark-first design with light mode toggle
 - Glassmorphism cards on an animated gradient background
 - Responsive bento grid layout
+- All content cards start **collapsed**; click the header to expand
+- Every section has a **Refresh** button; data is **cached on first load**, then auto-refreshed on a timer
 - Live clock, greeting, and smooth loading states
+
+### Cache & refresh intervals
+
+| Section | Interval |
+|---------|----------|
+| Stocks | 30s |
+| BBC News | 360s (6 min) |
+| Weather | 1800s (30 min) |
+| Premiership Rugby | 3600s (1 h) |
+| International Rugby | 3600s (1 h) |
+| On This Day | 43200s (12 h) |
+| Bing Daily | 43200s (12 h) |
+| NASA Picture | 43200s (12 h) |
 
 ## Requirements
 
@@ -131,6 +159,7 @@ db/homepage.db
 | `history_events` | Cached Wikipedia "On This Day" events |
 | `timezone_clocks` | Saved world-clock timezones |
 | `stocks` | Saved stock ticker symbols |
+| `cache_entries` | Cached payloads (Premiership & International Rugby) |
 
 When running via Docker, mount `./db:/app/db` (configured in `docker-compose.yml`) to keep data persistent on your host machine.
 
@@ -172,12 +201,21 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/` | Main dashboard page |
-| `GET` | `/api/weather?lat=&lon=` | Weather forecast |
+| `GET` | `/api/weather?lat=&lon=` | Cached weather forecast |
+| `POST` | `/api/weather/refresh` | Force-refresh weather for lat/lon |
 | `GET` | `/api/geocode?q=` | Location search |
-| `GET` | `/api/news` | BBC UK + World headlines |
+| `GET` | `/api/news` | Cached BBC UK + World headlines |
+| `POST` | `/api/news/refresh` | Force-refresh BBC news cache |
 | `GET` | `/api/history` | Cached On This Day events |
-| `GET` | `/api/photo/bing` | Bing photo of the day (random recent) |
-| `GET` | `/api/photo/nasa` | NASA Astronomy Picture of the Day (random) |
+| `POST` | `/api/history/refresh` | Force-refresh On This Day from Wikipedia |
+| `GET` | `/api/photo/bing` | Cached Bing photo |
+| `POST` | `/api/photo/bing/refresh` | Force-refresh Bing photo |
+| `GET` | `/api/photo/nasa` | Cached NASA APOD |
+| `POST` | `/api/photo/nasa/refresh` | Force-refresh NASA photo |
+| `GET` | `/api/rugby` | Cached Premiership Rugby fixtures, results, and standings |
+| `POST` | `/api/rugby/refresh` | Force-refresh Premiership data from ESPN |
+| `GET` | `/api/international-rugby` | Cached international fixtures and results |
+| `POST` | `/api/international-rugby/refresh` | Force-refresh international rugby data |
 | `GET` | `/api/links` | List quick links |
 | `POST` | `/api/links` | Add a quick link |
 | `DELETE` | `/api/links/<id>` | Delete a quick link |
@@ -186,7 +224,8 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `POST` | `/api/stocks` | Add a symbol to the ticker |
 | `DELETE` | `/api/stocks/<id>` | Remove a symbol |
 | `GET` | `/api/stocks/search?q=` | Search symbols / companies |
-| `GET` | `/api/stocks/quotes?symbols=` | Live quotes for symbols |
+| `GET` | `/api/stocks/quotes?symbols=` | Cached quotes for symbols |
+| `POST` | `/api/stocks/quotes/refresh` | Force-refresh stock quotes |
 | `GET` | `/api/stocks/history?symbol=&range=` | Price history (`1d`,`1w`,`1mo`,`1y`,`5y`) |
 
 ## Project Structure
@@ -197,11 +236,14 @@ Homepage/
 │   ├── __init__.py      # App factory
 │   ├── __main__.py      # Local run entry point
 │   ├── db.py            # SQLite schema and helpers
+│   ├── cache_store.py   # Shared JSON cache helpers
 │   ├── weather.py       # Open-Meteo integration
 │   ├── news.py          # BBC RSS integration
 │   ├── history.py       # Wikipedia On This Day
 │   ├── photos.py        # Bing + NASA photo integrations
 │   ├── stocks.py        # Yahoo Finance stock search/quotes/history
+│   ├── rugby.py         # Premiership Rugby standings and results (ESPN)
+│   ├── international_rugby.py  # International tests & tournaments (ESPN)
 │   ├── scheduler.py     # Daily 07:00 refresh job
 │   ├── routes.py        # Routes and API
 │   ├── templates/
@@ -231,6 +273,8 @@ Homepage/
 - **Bing Daily:** [Bing HPImageArchive](https://www.bing.com/) — daily wallpaper, proxied server-side
 - **NASA Picture:** [NASA APOD API](https://api.nasa.gov/) — Astronomy Picture of the Day
 - **Stocks:** [Yahoo Finance](https://finance.yahoo.com/) — public quote, search, and chart endpoints, proxied server-side (no API key; for personal/educational use)
+- **Premiership Rugby:** [ESPN](https://www.espn.co.uk/rugby/) — public standings and scoreboard endpoints, proxied server-side (no API key; for personal/educational use)
+- **International Rugby:** [ESPN](https://www.espn.co.uk/rugby/) — Test matches, Six Nations, Rugby Championship, and related tournaments
 
 ## Screenshot
 

@@ -2,6 +2,8 @@
 
 import requests
 
+from app.cache_store import cached_or_fetch
+
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
 
@@ -89,7 +91,11 @@ def get_timezone(latitude: float, longitude: float) -> str:
     return timezone
 
 
-def get_forecast(latitude: float, longitude: float) -> dict:
+def _weather_cache_key(latitude: float, longitude: float) -> str:
+    return f"weather:{round(float(latitude), 2)}:{round(float(longitude), 2)}"
+
+
+def fetch_forecast(latitude: float, longitude: float) -> dict:
     response = requests.get(
         FORECAST_URL,
         params={
@@ -164,3 +170,16 @@ def get_forecast(latitude: float, longitude: float) -> dict:
         "daily": daily_forecast,
         "hourly": hourly_by_date,
     }
+
+
+def get_forecast(latitude: float, longitude: float, *, force_refresh: bool = False) -> dict:
+    key = _weather_cache_key(latitude, longitude)
+    return cached_or_fetch(
+        key,
+        lambda: fetch_forecast(latitude, longitude),
+        force=force_refresh,
+    )
+
+
+def refresh_forecast(latitude: float, longitude: float) -> dict:
+    return get_forecast(latitude, longitude, force_refresh=True)

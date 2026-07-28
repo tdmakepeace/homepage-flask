@@ -110,14 +110,30 @@ def get_quote(symbol: str) -> dict:
     return _meta_quote(result.get("meta") or {})
 
 
-def get_quotes(symbols: list[str]) -> list[dict]:
-    quotes = []
-    for symbol in symbols:
-        try:
-            quotes.append(get_quote(symbol))
-        except Exception:
-            quotes.append({"symbol": symbol, "error": True})
-    return quotes
+def get_quotes(symbols: list[str], *, force_refresh: bool = False) -> list[dict]:
+    from app.cache_store import cached_or_fetch
+
+    symbols = [s.strip().upper() for s in symbols if s and s.strip()]
+    if not symbols:
+        return []
+
+    key = "stocks_quotes:" + ",".join(sorted(symbols))
+
+    def fetch() -> dict:
+        quotes = []
+        for symbol in symbols:
+            try:
+                quotes.append(get_quote(symbol))
+            except Exception:
+                quotes.append({"symbol": symbol, "error": True})
+        return {"quotes": quotes}
+
+    data = cached_or_fetch(key, fetch, force=force_refresh)
+    return data.get("quotes") or []
+
+
+def refresh_quotes(symbols: list[str]) -> list[dict]:
+    return get_quotes(symbols, force_refresh=True)
 
 
 def get_history(symbol: str, range_key: str) -> dict:

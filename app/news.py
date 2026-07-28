@@ -2,8 +2,11 @@
 
 import feedparser
 
+from app.cache_store import cached_or_fetch
+
 UK_FEED = "http://feeds.bbci.co.uk/news/rss.xml"
 WORLD_FEED = "http://feeds.bbci.co.uk/news/world/rss.xml"
+CACHE_KEY = "bbc_news"
 
 
 def _extract_thumbnail(entry: dict) -> str | None:
@@ -36,7 +39,13 @@ def _parse_feed(url: str, category: str, limit: int = 6) -> list[dict]:
     return items
 
 
-def get_news() -> dict:
-    uk = _parse_feed(UK_FEED, "UK")
-    world = _parse_feed(WORLD_FEED, "World")
-    return {"uk": uk, "world": world}
+def fetch_news() -> dict:
+    return {"uk": _parse_feed(UK_FEED, "UK"), "world": _parse_feed(WORLD_FEED, "World")}
+
+
+def refresh_news() -> dict:
+    return cached_or_fetch(CACHE_KEY, fetch_news, force=True)
+
+
+def get_news(*, force_refresh: bool = False) -> dict:
+    return cached_or_fetch(CACHE_KEY, fetch_news, force=force_refresh)

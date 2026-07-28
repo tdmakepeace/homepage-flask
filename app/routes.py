@@ -6,11 +6,13 @@ import requests
 from flask import Blueprint, Response, jsonify, render_template, request, url_for
 
 from app import db
-from app.history import get_today_history
-from app.news import get_news
-from app.photos import get_bing_photo, get_nasa_photo
-from app.stocks import RANGE_MAP, get_history, get_quotes, search_symbols
-from app.weather import geocode_location, get_forecast, get_timezone
+from app.history import get_today_history, refresh_today_history
+from app.news import get_news, refresh_news
+from app.photos import get_bing_photo, get_nasa_photo, refresh_bing_photo, refresh_nasa_photo
+from app.international_rugby import get_international_rugby, refresh_international_rugby
+from app.rugby import get_rugby, refresh_rugby
+from app.stocks import RANGE_MAP, get_history, get_quotes, refresh_quotes, search_symbols
+from app.weather import geocode_location, get_forecast, refresh_forecast, get_timezone
 
 main_bp = Blueprint("main", __name__)
 
@@ -57,8 +59,24 @@ def api_weather():
         return jsonify({"error": "lat and lon are required"}), 400
 
     try:
-        forecast = get_forecast(lat, lon)
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        forecast = get_forecast(lat, lon, force_refresh=force)
         return jsonify(forecast)
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/weather/refresh", methods=["POST"])
+def api_weather_refresh():
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("lat", request.args.get("lat", "")))
+        lon = float(data.get("lon", request.args.get("lon", "")))
+    except (TypeError, ValueError):
+        return jsonify({"error": "lat and lon are required"}), 400
+
+    try:
+        return jsonify(refresh_forecast(lat, lon))
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 
@@ -79,7 +97,16 @@ def api_geocode():
 @main_bp.route("/api/news")
 def api_news():
     try:
-        return jsonify(get_news())
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(get_news(force_refresh=force))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/news/refresh", methods=["POST"])
+def api_news_refresh():
+    try:
+        return jsonify(refresh_news())
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 
@@ -89,10 +116,61 @@ def api_history():
     return jsonify(get_today_history())
 
 
+@main_bp.route("/api/history/refresh", methods=["POST"])
+def api_history_refresh():
+    try:
+        return jsonify(refresh_today_history())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/rugby")
+def api_rugby():
+    try:
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(get_rugby(force_refresh=force))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/rugby/refresh", methods=["POST"])
+def api_rugby_refresh():
+    try:
+        return jsonify(refresh_rugby())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/international-rugby")
+def api_international_rugby():
+    try:
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(get_international_rugby(force_refresh=force))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/international-rugby/refresh", methods=["POST"])
+def api_international_rugby_refresh():
+    try:
+        return jsonify(refresh_international_rugby())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
 @main_bp.route("/api/photo/bing")
 def api_photo_bing():
     try:
-        return jsonify(_proxy_photo(get_bing_photo()))
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(_proxy_photo(get_bing_photo(force_refresh=force)))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/photo/bing/refresh", methods=["POST"])
+def api_photo_bing_refresh():
+    try:
+        return jsonify(_proxy_photo(refresh_bing_photo()))
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 
@@ -100,7 +178,16 @@ def api_photo_bing():
 @main_bp.route("/api/photo/nasa")
 def api_photo_nasa():
     try:
-        return jsonify(_proxy_photo(get_nasa_photo()))
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(_proxy_photo(get_nasa_photo(force_refresh=force)))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/photo/nasa/refresh", methods=["POST"])
+def api_photo_nasa_refresh():
+    try:
+        return jsonify(_proxy_photo(refresh_nasa_photo()))
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 
@@ -268,7 +355,28 @@ def api_stocks_quotes():
         return jsonify({"quotes": []})
 
     try:
-        return jsonify({"quotes": get_quotes(symbols)})
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify({"quotes": get_quotes(symbols, force_refresh=force)})
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/stocks/quotes/refresh", methods=["POST"])
+def api_stocks_quotes_refresh():
+    data = request.get_json(silent=True) or {}
+    symbols = data.get("symbols")
+    if isinstance(symbols, str):
+        symbols = [s.strip().upper() for s in symbols.split(",") if s.strip()]
+    elif isinstance(symbols, list):
+        symbols = [str(s).strip().upper() for s in symbols if str(s).strip()]
+    else:
+        symbols = [s["symbol"] for s in db.get_stocks()]
+
+    if not symbols:
+        return jsonify({"quotes": []})
+
+    try:
+        return jsonify({"quotes": refresh_quotes(symbols)})
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 

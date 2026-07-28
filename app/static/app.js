@@ -4,6 +4,7 @@
   const weatherContent = document.getElementById("weather-content");
   const newsContent = document.getElementById("news-content");
   const historyContent = document.getElementById("history-content");
+  const rugbyContent = document.getElementById("rugby-content");
   const linksList = document.getElementById("links-list");
   const addLinkForm = document.getElementById("add-link-form");
   const locationSearch = document.getElementById("location-search");
@@ -12,6 +13,27 @@
   const bingRefresh = document.getElementById("bing-refresh");
   const nasaContent = document.getElementById("nasa-content");
   const nasaRefresh = document.getElementById("nasa-refresh");
+  const rugbyRefresh = document.getElementById("rugby-refresh");
+  const internationalRugbyContent = document.getElementById("international-rugby-content");
+  const internationalRugbyRefresh = document.getElementById("international-rugby-refresh");
+  const weatherRefresh = document.getElementById("weather-refresh");
+  const newsRefresh = document.getElementById("news-refresh");
+  const historyRefresh = document.getElementById("history-refresh");
+  const linksRefresh = document.getElementById("links-refresh");
+  const stocksRefresh = document.getElementById("stocks-refresh");
+
+  // Auto-refresh intervals (seconds → ms). Links has manual refresh only.
+  const SECTION_INTERVALS_MS = {
+    weather: 1800 * 1000,
+    news: 360 * 1000,
+    history: 43200 * 1000,
+    rugby: 3600 * 1000,
+    "international-rugby": 3600 * 1000,
+    bing: 43200 * 1000,
+    nasa: 43200 * 1000,
+    stocks: 30 * 1000,
+  };
+  const sectionTimers = {};
   const themeToggle = document.getElementById("theme-toggle");
   const clockTime = document.getElementById("clock-time");
   const clockDate = document.getElementById("clock-date");
@@ -40,9 +62,6 @@
   const maxStocks = window.maxStocks || 12;
 
   let stockSearchTimeout = null;
-  let stockQuotesTimer = null;
-  let weatherRefreshTimer = null;
-  let newsRefreshTimer = null;
   let clocksCarousel = null;
   let stocksCarousel = null;
   let activeStock = null;
@@ -268,12 +287,27 @@
     }
   }
 
-  async function loadWeather(background = false) {
+  async function loadWeather(options = {}) {
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+    setRefreshLoading(weatherRefresh, true);
     if (!background) showSkeleton(weatherContent);
     try {
-      const res = await fetch(
-        `/api/weather?lat=${currentLocation.latitude}&lon=${currentLocation.longitude}`
-      );
+      let res;
+      if (forceRefresh) {
+        res = await fetch("/api/weather/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            lat: currentLocation.latitude,
+            lon: currentLocation.longitude,
+          }),
+        });
+      } else {
+        res = await fetch(
+          `/api/weather?lat=${currentLocation.latitude}&lon=${currentLocation.longitude}`
+        );
+      }
       if (!res.ok) throw new Error("Failed to load weather");
       weatherData = await res.json();
       if (!selectedWeatherDate) {
@@ -284,6 +318,8 @@
       if (!background) {
         weatherContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
       }
+    } finally {
+      setRefreshLoading(weatherRefresh, false);
     }
   }
 
@@ -652,10 +688,15 @@
     el.innerHTML = '<div class="skeleton-block"></div>';
   }
 
-  async function loadNews(background = false) {
+  async function loadNews(options = {}) {
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+    setRefreshLoading(newsRefresh, true);
     if (!background) showSkeleton(newsContent);
     try {
-      const res = await fetch("/api/news");
+      const res = forceRefresh
+        ? await fetch("/api/news/refresh", { method: "POST" })
+        : await fetch("/api/news");
       if (!res.ok) throw new Error("Failed to load news");
       const data = await res.json();
 
@@ -702,6 +743,8 @@
       if (!background) {
         newsContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
       }
+    } finally {
+      setRefreshLoading(newsRefresh, false);
     }
   }
 
@@ -722,10 +765,15 @@
     </ul>`;
   }
 
-  async function loadHistory() {
-    showSkeleton(historyContent);
+  async function loadHistory(options = {}) {
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+    setRefreshLoading(historyRefresh, true);
+    if (!background) showSkeleton(historyContent);
     try {
-      const res = await fetch("/api/history");
+      const res = forceRefresh
+        ? await fetch("/api/history/refresh", { method: "POST" })
+        : await fetch("/api/history");
       if (!res.ok) throw new Error("Failed to load history");
       const data = await res.json();
       const ukEvents = data.uk || [];
@@ -737,8 +785,11 @@
       }
 
       const dateLabel = formatHistoryDate(data.event_date);
+      const cacheLabel = data.fetched_at
+        ? ` · updated ${formatCacheTime(data.fetched_at)}`
+        : " · Wikipedia";
       historyContent.innerHTML = `
-        <p class="history-meta">${dateLabel}${data.fetched_at ? " · cached from Wikipedia" : ""}</p>
+        <p class="history-meta">${dateLabel}${escapeHtml(cacheLabel)}</p>
         <div class="history-columns">
           <div class="history-section">
             <h3>UK</h3>
@@ -751,37 +802,353 @@
         </div>
       `;
     } catch (err) {
-      historyContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      if (!background) {
+        historyContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
+    } finally {
+      setRefreshLoading(historyRefresh, false);
     }
   }
 
-  function loadBingPhoto() {
+  function formatRugbyDate(dateStr) {
+    if (!dateStr) return "";
+    const date = new Date(dateStr + "T12:00:00");
+    return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+
+  function formatDiff(value) {
+    const n = Number(value) || 0;
+    if (n > 0) return `+${n}`;
+    return String(n);
+  }
+
+  function renderRugbyResults(results) {
+    if (!results.length) {
+      return '<p class="empty-msg">No recent results.</p>';
+    }
+    return `<ul class="rugby-results">${results
+      .map((match) => {
+        const homeWin = match.home_score > match.away_score;
+        const awayWin = match.away_score > match.home_score;
+        const competition = match.competition
+          ? `<span class="rugby-competition">${escapeHtml(match.competition)}</span>`
+          : "";
+        return `
+          <li class="rugby-result">
+            <span class="rugby-result-date">
+              <span>${escapeHtml(formatRugbyDate(match.date))}</span>
+              ${competition}
+            </span>
+            <span class="rugby-result-teams">
+              <span class="rugby-team ${homeWin ? "is-winner" : ""}">${escapeHtml(match.home)}</span>
+              <span class="rugby-score">${match.home_score}&nbsp;&ndash;&nbsp;${match.away_score}</span>
+              <span class="rugby-team ${awayWin ? "is-winner" : ""}">${escapeHtml(match.away)}</span>
+            </span>
+          </li>`;
+      })
+      .join("")}</ul>`;
+  }
+
+  function renderRugbyFixtures(fixtures) {
+    if (!fixtures.length) {
+      return '<p class="empty-msg">No upcoming fixtures.</p>';
+    }
+    return `<ul class="rugby-results">${fixtures
+      .map((match) => {
+        const kickoff = match.kickoff || "TBC";
+        const competition = match.competition
+          ? `<span class="rugby-competition">${escapeHtml(match.competition)}</span>`
+          : "";
+        return `
+          <li class="rugby-result rugby-fixture">
+            <span class="rugby-result-date">
+              <span>${escapeHtml(formatRugbyDate(match.date))}</span>
+              <span class="rugby-kickoff">${escapeHtml(kickoff)}</span>
+              ${competition}
+            </span>
+            <span class="rugby-result-teams">
+              <span class="rugby-team">${escapeHtml(match.home)}</span>
+              <span class="rugby-score rugby-vs">v</span>
+              <span class="rugby-team">${escapeHtml(match.away)}</span>
+            </span>
+          </li>`;
+      })
+      .join("")}</ul>`;
+  }
+
+  function renderRugbyStandings(standings) {
+    if (!standings.length) {
+      return '<p class="empty-msg">Standings unavailable.</p>';
+    }
+    return `<div class="rugby-table-wrap">
+      <table class="rugby-table">
+        <thead>
+          <tr>
+            <th scope="col">#</th>
+            <th scope="col">Team</th>
+            <th scope="col">P</th>
+            <th scope="col">W</th>
+            <th scope="col">D</th>
+            <th scope="col">L</th>
+            <th scope="col">PD</th>
+            <th scope="col">Pts</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${standings
+            .map(
+              (row) => `
+            <tr>
+              <td>${row.rank}</td>
+              <td class="rugby-team-cell">${escapeHtml(row.team)}</td>
+              <td>${row.played}</td>
+              <td>${row.won}</td>
+              <td>${row.drawn}</td>
+              <td>${row.lost}</td>
+              <td>${escapeHtml(formatDiff(row.diff))}</td>
+              <td class="rugby-pts">${row.points}</td>
+            </tr>`
+            )
+            .join("")}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  async function loadRugby(options = {}) {
+    if (!rugbyContent) return;
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+
+    if (rugbyRefresh) {
+      rugbyRefresh.disabled = true;
+      rugbyRefresh.classList.add("is-loading");
+    }
+    if (!background) showSkeleton(rugbyContent);
+
+    try {
+      const res = forceRefresh
+        ? await fetch("/api/rugby/refresh", { method: "POST" })
+        : await fetch("/api/rugby");
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "Failed to load Premiership Rugby");
+      }
+
+      const seasonLabel = data.season_label || "";
+      const cacheLabel = data.fetched_at
+        ? ` · updated ${formatCacheTime(data.fetched_at)}`
+        : "";
+
+      rugbyContent.innerHTML = `
+        <p class="rugby-meta">${escapeHtml(seasonLabel)} season · ESPN${escapeHtml(cacheLabel)}</p>
+        <div class="rugby-sections">
+          <div class="rugby-section">
+            <h3>Next games</h3>
+            ${renderRugbyFixtures(data.fixtures || [])}
+          </div>
+          <div class="rugby-section">
+            <h3>Latest results</h3>
+            ${renderRugbyResults(data.results || [])}
+          </div>
+          <div class="rugby-section">
+            <h3>Table</h3>
+            ${renderRugbyStandings(data.standings || [])}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      if (!background) {
+        rugbyContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
+    } finally {
+      if (rugbyRefresh) {
+        rugbyRefresh.disabled = false;
+        rugbyRefresh.classList.remove("is-loading");
+      }
+    }
+  }
+
+  async function loadInternationalRugby(options = {}) {
+    if (!internationalRugbyContent) return;
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+
+    if (internationalRugbyRefresh) {
+      internationalRugbyRefresh.disabled = true;
+      internationalRugbyRefresh.classList.add("is-loading");
+    }
+    if (!background) showSkeleton(internationalRugbyContent);
+
+    try {
+      const res = forceRefresh
+        ? await fetch("/api/international-rugby/refresh", { method: "POST" })
+        : await fetch("/api/international-rugby");
+      const data = await res.json();
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "Failed to load International Rugby");
+      }
+
+      const cacheLabel = data.fetched_at
+        ? `updated ${formatCacheTime(data.fetched_at)}`
+        : "ESPN";
+
+      internationalRugbyContent.innerHTML = `
+        <p class="rugby-meta">Tests &amp; tournaments · ESPN · ${escapeHtml(cacheLabel)}</p>
+        <div class="rugby-sections">
+          <div class="rugby-section">
+            <h3>Next 10 matches</h3>
+            ${renderRugbyFixtures(data.fixtures || [])}
+          </div>
+          <div class="rugby-section">
+            <h3>Last 10 results</h3>
+            ${renderRugbyResults(data.results || [])}
+          </div>
+        </div>
+      `;
+    } catch (err) {
+      if (!background) {
+        internationalRugbyContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
+    } finally {
+      if (internationalRugbyRefresh) {
+        internationalRugbyRefresh.disabled = false;
+        internationalRugbyRefresh.classList.remove("is-loading");
+      }
+    }
+  }
+
+  function formatCacheTime(iso) {
+    try {
+      const date = new Date(iso);
+      if (Number.isNaN(date.getTime())) return "";
+      return date.toLocaleString("en-GB", {
+        day: "numeric",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    } catch (err) {
+      return "";
+    }
+  }
+
+  function setRefreshLoading(button, loading) {
+    if (!button) return;
+    button.disabled = loading;
+    button.classList.toggle("is-loading", loading);
+  }
+
+  function startSectionInterval(loader, fn) {
+    clearInterval(sectionTimers[loader]);
+    const ms = SECTION_INTERVALS_MS[loader];
+    if (!ms) return;
+    sectionTimers[loader] = setInterval(() => {
+      fn({ forceRefresh: true, background: true });
+    }, ms);
+  }
+
+  function loadSection(loader, options = {}) {
+    if (loader === "weather") return loadWeather(options);
+    if (loader === "news") return loadNews(options);
+    if (loader === "history") return loadHistory(options);
+    if (loader === "rugby") return loadRugby(options);
+    if (loader === "international-rugby") return loadInternationalRugby(options);
+    if (loader === "bing") return loadBingPhoto(options);
+    if (loader === "nasa") return loadNasaPhoto(options);
+    if (loader === "links") return loadLinks(options);
+    if (loader === "stocks") return loadStockQuotes(options);
+    return Promise.resolve();
+  }
+
+  function expandCard(card) {
+    if (!card) return;
+    card.classList.remove("is-collapsed");
+    const btn = card.querySelector(".card-collapse-btn");
+    if (btn) btn.setAttribute("aria-expanded", "true");
+  }
+
+  function ensureCardLoaded(card) {
+    if (!card) return;
+    const loader = card.dataset.loader;
+    if (!loader) return;
+
+    if (card.dataset.loaded !== "1") {
+      card.dataset.loaded = "1";
+      loadSection(loader);
+      startSectionInterval(loader, (opts) => loadSection(loader, opts));
+    }
+  }
+
+  function bindCollapsibleCards() {
+    document.querySelectorAll("[data-collapsible]").forEach((card) => {
+      const btn = card.querySelector(".card-collapse-btn");
+      if (!btn) return;
+
+      btn.addEventListener("click", () => {
+        const willExpand = card.classList.contains("is-collapsed");
+        card.classList.toggle("is-collapsed", !willExpand);
+        btn.setAttribute("aria-expanded", willExpand ? "true" : "false");
+        if (willExpand) ensureCardLoaded(card);
+      });
+    });
+  }
+
+  function bindSectionRefresh(button, cardId, loader) {
+    if (!button) return;
+    button.addEventListener("click", () => {
+      const card = document.getElementById(cardId);
+      if (card) {
+        expandCard(card);
+        if (card.dataset.loaded !== "1") {
+          card.dataset.loaded = "1";
+          startSectionInterval(loader, (opts) => loadSection(loader, opts));
+        }
+      }
+      loadSection(loader, { forceRefresh: true });
+    });
+  }
+
+  function loadBingPhoto(options = {}) {
     return loadPhotoCard({
-      endpoint: "/api/photo/bing",
+      getEndpoint: "/api/photo/bing",
+      refreshEndpoint: "/api/photo/bing/refresh",
       content: bingContent,
       button: bingRefresh,
       sourceLabel: "bing.com",
+      forceRefresh: Boolean(options.forceRefresh),
+      background: Boolean(options.background),
     });
   }
 
-  function loadNasaPhoto() {
+  function loadNasaPhoto(options = {}) {
     return loadPhotoCard({
-      endpoint: "/api/photo/nasa",
+      getEndpoint: "/api/photo/nasa",
+      refreshEndpoint: "/api/photo/nasa/refresh",
       content: nasaContent,
       button: nasaRefresh,
       sourceLabel: "nasa.gov",
+      forceRefresh: Boolean(options.forceRefresh),
+      background: Boolean(options.background),
     });
   }
 
-  async function loadPhotoCard({ endpoint, content, button, sourceLabel }) {
-    if (button) {
-      button.disabled = true;
-      button.classList.add("is-loading");
-    }
-    showSkeleton(content);
+  async function loadPhotoCard({
+    getEndpoint,
+    refreshEndpoint,
+    content,
+    button,
+    sourceLabel,
+    forceRefresh = false,
+    background = false,
+  }) {
+    setRefreshLoading(button, true);
+    if (!background) showSkeleton(content);
 
     try {
-      const res = await fetch(endpoint);
+      const res = forceRefresh
+        ? await fetch(refreshEndpoint, { method: "POST" })
+        : await fetch(getEndpoint);
       const data = await res.json();
       if (!res.ok || data.error) {
         throw new Error(data.error || "Failed to load photo");
@@ -789,12 +1156,28 @@
       if (!data.url) throw new Error("No image available");
       await renderPhoto(content, data, sourceLabel);
     } catch (err) {
-      content.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
-    } finally {
-      if (button) {
-        button.disabled = false;
-        button.classList.remove("is-loading");
+      if (!background) {
+        content.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
       }
+    } finally {
+      setRefreshLoading(button, false);
+    }
+  }
+
+  async function loadLinks(options = {}) {
+    const background = Boolean(options.background);
+    setRefreshLoading(linksRefresh, true);
+    try {
+      const res = await fetch("/api/links");
+      if (!res.ok) throw new Error("Failed to load links");
+      const data = await res.json();
+      const links = data.links || [];
+      linksList.innerHTML = "";
+      links.forEach((link) => appendLink(link));
+    } catch (err) {
+      if (!background) alert(err.message);
+    } finally {
+      setRefreshLoading(linksRefresh, false);
     }
   }
 
@@ -886,7 +1269,15 @@
     weatherContent.dataset.lon = location.longitude;
     weatherContent.dataset.name = location.name;
 
-    loadWeather();
+    const card = document.getElementById("weather-card");
+    if (card) {
+      expandCard(card);
+      if (card.dataset.loaded !== "1") {
+        card.dataset.loaded = "1";
+        startSectionInterval("weather", (opts) => loadSection("weather", opts));
+      }
+    }
+    loadWeather({ forceRefresh: true });
   }
 
   function bindLocationSearch() {
@@ -1064,13 +1455,26 @@
     }
   }
 
-  async function loadStockQuotes() {
+  async function loadStockQuotes(options = {}) {
+    const forceRefresh = Boolean(options.forceRefresh);
     const tickers = Array.from(stocksList.querySelectorAll(".stock-ticker"));
     if (!tickers.length) return;
     const symbols = tickers.map((t) => t.dataset.symbol);
+    setRefreshLoading(stocksRefresh, true);
 
     try {
-      const res = await fetch(`/api/stocks/quotes?symbols=${encodeURIComponent(symbols.join(","))}`);
+      let res;
+      if (forceRefresh) {
+        res = await fetch("/api/stocks/quotes/refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbols }),
+        });
+      } else {
+        res = await fetch(
+          `/api/stocks/quotes?symbols=${encodeURIComponent(symbols.join(","))}`
+        );
+      }
       if (!res.ok) return;
       const data = await res.json();
       const bySymbol = {};
@@ -1081,6 +1485,8 @@
       stocksCarousel?.refresh();
     } catch (err) {
       /* silent: quotes refresh again on the next tick */
+    } finally {
+      setRefreshLoading(stocksRefresh, false);
     }
   }
 
@@ -1177,8 +1583,12 @@
 
     updateStocksEmptyState();
     loadStockQuotes();
-    clearInterval(stockQuotesTimer);
-    stockQuotesTimer = setInterval(loadStockQuotes, 30000);
+    startSectionInterval("stocks", (opts) => loadStockQuotes(opts));
+    if (stocksRefresh) {
+      stocksRefresh.addEventListener("click", () => {
+        loadStockQuotes({ forceRefresh: true });
+      });
+    }
     stocksCarousel = bindCarouselMarquee(stocksList, {
       trackClass: "stocks-track",
       itemSelector: ".stock-ticker",
@@ -1467,25 +1877,24 @@
     bindWorldClocks();
     bindStocks();
     bindStockModal();
+    bindCollapsibleCards();
 
-    if (bingRefresh) {
-      bingRefresh.addEventListener("click", loadBingPhoto);
+    bindSectionRefresh(weatherRefresh, "weather-card", "weather");
+    bindSectionRefresh(newsRefresh, "news-card", "news");
+    bindSectionRefresh(historyRefresh, "history-card", "history");
+    bindSectionRefresh(linksRefresh, "links-card", "links");
+    bindSectionRefresh(bingRefresh, "bing-card", "bing");
+    bindSectionRefresh(nasaRefresh, "nasa-card", "nasa");
+    bindSectionRefresh(rugbyRefresh, "rugby-card", "rugby");
+    bindSectionRefresh(
+      internationalRugbyRefresh,
+      "international-rugby-card",
+      "international-rugby"
+    );
+
+    if (locationSearch) {
+      locationSearch.placeholder = currentLocation.name;
     }
-    if (nasaRefresh) {
-      nasaRefresh.addEventListener("click", loadNasaPhoto);
-    }
-
-    locationSearch.placeholder = currentLocation.name;
-
-    loadWeather();
-    clearInterval(weatherRefreshTimer);
-    weatherRefreshTimer = setInterval(() => loadWeather(true), 30 * 60 * 1000);
-    loadNews();
-    clearInterval(newsRefreshTimer);
-    newsRefreshTimer = setInterval(() => loadNews(true), 2 * 60 * 60 * 1000);
-    loadHistory();
-    loadBingPhoto();
-    loadNasaPhoto();
   }
 
   if (document.readyState === "loading") {

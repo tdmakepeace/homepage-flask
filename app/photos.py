@@ -5,10 +5,13 @@ import random
 import requests
 
 from app import db
+from app.cache_store import cached_or_fetch
 
 BING_BASE = "https://www.bing.com"
 BING_ARCHIVE = "https://www.bing.com/HPImageArchive.aspx"
 NASA_APOD = "https://api.nasa.gov/planetary/apod"
+BING_CACHE_KEY = "bing_photo"
+NASA_CACHE_KEY = "nasa_photo"
 
 # Bing exposes roughly the last 8 daily images (idx 0-7).
 BING_MAX_IDX = 7
@@ -32,7 +35,7 @@ def get_nasa_api_key() -> str:
     return key or DEFAULT_NASA_KEY
 
 
-def get_bing_photo(idx: int | None = None) -> dict:
+def fetch_bing_photo(idx: int | None = None) -> dict:
     """Fetch a Bing daily wallpaper. A random recent day is used by default."""
     if idx is None:
         idx = random.randint(0, BING_MAX_IDX)
@@ -62,7 +65,7 @@ def get_bing_photo(idx: int | None = None) -> dict:
     }
 
 
-def get_nasa_photo() -> dict:
+def fetch_nasa_photo() -> dict:
     """Fetch a random NASA Astronomy Picture of the Day."""
     api_key = get_nasa_api_key()
 
@@ -90,3 +93,19 @@ def get_nasa_photo() -> dict:
         "media_type": media_type,
         "link": data.get("hdurl") or data.get("url") or "",
     }
+
+
+def get_bing_photo(*, force_refresh: bool = False) -> dict:
+    return cached_or_fetch(BING_CACHE_KEY, fetch_bing_photo, force=force_refresh)
+
+
+def refresh_bing_photo() -> dict:
+    return get_bing_photo(force_refresh=True)
+
+
+def get_nasa_photo(*, force_refresh: bool = False) -> dict:
+    return cached_or_fetch(NASA_CACHE_KEY, fetch_nasa_photo, force=force_refresh)
+
+
+def refresh_nasa_photo() -> dict:
+    return get_nasa_photo(force_refresh=True)

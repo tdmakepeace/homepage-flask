@@ -133,6 +133,13 @@ def refresh_today() -> int:
     return count
 
 
+def refresh_today_history() -> dict:
+    refresh_today()
+    data = get_today_history()
+    data["cached"] = False
+    return data
+
+
 def get_today_history() -> dict:
     event_date = today_event_date()
     events = get_history_for_date(event_date)

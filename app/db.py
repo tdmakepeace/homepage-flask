@@ -69,6 +69,12 @@ def init_db() -> None:
                 position INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS cache_entries (
+                key TEXT PRIMARY KEY,
+                payload TEXT NOT NULL,
+                fetched_at TEXT NOT NULL
+            );
             """
         )
 
@@ -290,6 +296,32 @@ def set_setting(key: str, value: str) -> None:
             (key, value),
         )
         conn.commit()
+
+
+def get_cache_entry(key: str) -> dict | None:
+    with get_connection() as conn:
+        row = conn.execute(
+            "SELECT key, payload, fetched_at FROM cache_entries WHERE key = ?",
+            (key,),
+        ).fetchone()
+        return dict(row) if row else None
+
+
+def set_cache_entry(key: str, payload: str) -> str:
+    fetched_at = utc_now_iso()
+    with get_connection() as conn:
+        conn.execute(
+            """
+            INSERT INTO cache_entries (key, payload, fetched_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                payload = excluded.payload,
+                fetched_at = excluded.fetched_at
+            """,
+            (key, payload, fetched_at),
+        )
+        conn.commit()
+    return fetched_at
 
 
 def get_history_for_date(event_date: str) -> list[dict]:

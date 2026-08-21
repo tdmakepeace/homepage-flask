@@ -1,6 +1,7 @@
 """International rugby fixtures and results via ESPN's public API."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -31,7 +32,8 @@ _HEADERS = {
 
 
 def _scoreboard_url(league_id: str) -> str:
-    return f"https://site.api.espn.com/apis/site/v2/sports/rugby/{league_id}/scoreboard"
+    # site.api.espn.com currently 403s rugby; the site-web host is what espn.co.uk uses.
+    return f"https://site.web.api.espn.com/apis/site/v2/sports/rugby/{league_id}/scoreboard"
 
 
 def _get(url: str, params: dict | None = None) -> dict:
@@ -97,18 +99,37 @@ def _parse_match(event: dict, competition: str, *, completed: bool | None = None
     return match
 
 
+def _fetch_league_events(league_id: str, dates: str) -> list[dict]:
+    data = _get(_scoreboard_url(league_id), {"dates": dates})
+    return data.get("events") or []
+
+
 def _fetch_window(start: date, end: date, *, completed: bool) -> list[dict]:
     dates = f"{start.strftime('%Y%m%d')}-{end.strftime('%Y%m%d')}"
     matches: list[dict] = []
     seen: set[tuple] = set()
+    failures = 0
+    last_error: Exception | None = None
+    league_events: list[tuple[str, list[dict]]] = []
 
-    for league_id, competition in INTERNATIONAL_LEAGUES:
-        try:
-            data = _get(_scoreboard_url(league_id), {"dates": dates})
-        except Exception:
-            continue
+    with ThreadPoolExecutor(max_workers=len(INTERNATIONAL_LEAGUES)) as pool:
+        futures = {
+            pool.submit(_fetch_league_events, league_id, dates): competition
+            for league_id, competition in INTERNATIONAL_LEAGUES
+        }
+        for future in as_completed(futures):
+            competition = futures[future]
+            try:
+                league_events.append((competition, future.result()))
+            except Exception as exc:
+                failures += 1
+                last_error = exc
 
-        for event in data.get("events") or []:
+    if failures == len(INTERNATIONAL_LEAGUES) and last_error:
+        raise last_error
+
+    for competition, events in league_events:
+        for event in events:
             parsed = _parse_match(event, competition, completed=completed)
             if not parsed:
                 continue
@@ -133,8 +154,11 @@ def get_recent_results(limit: int = 10, lookback_days: int = 365) -> list[dict]:
 
 
 def fetch_international_rugby() -> dict:
-    fixtures = get_upcoming_fixtures()
-    results = get_recent_results()
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        fixtures_future = pool.submit(get_upcoming_fixtures)
+        results_future = pool.submit(get_recent_results)
+        fixtures = fixtures_future.result()
+        results = results_future.result()
     return {
         "league": "International Rugby",
         "fixtures": fixtures,
@@ -159,9 +183,11 @@ def get_international_rugby(*, force_refresh: bool = False) -> dict:
         if entry and entry.get("payload"):
             try:
                 data = json.loads(entry["payload"])
-                data["fetched_at"] = entry["fetched_at"]
-                data["cached"] = True
-                return data
+                # Empty payloads were cached when ESPN's old host 403'd; don't keep serving them.
+                if data.get("fixtures") or data.get("results"):
+                    data["fetched_at"] = entry["fetched_at"]
+                    data["cached"] = True
+                    return data
             except (TypeError, json.JSONDecodeError):
                 pass
 

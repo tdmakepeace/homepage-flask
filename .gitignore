@@ -13,5 +13,6 @@ build/
 db/*.db
 db/*.db-journal
 db/nasa_api_key.txt
+db/cursor_api_key.txt
 .DS_Store
 Thumbs.db

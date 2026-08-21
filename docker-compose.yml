@@ -7,4 +7,5 @@ services:
       - ./db:/app/db
     environment:
       - DB_DIR=/app/db
+      - CURSOR_API_KEY=${CURSOR_API_KEY:-}
     restart: unless-stopped

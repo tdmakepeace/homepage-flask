@@ -324,6 +324,13 @@ def set_cache_entry(key: str, payload: str) -> str:
     return fetched_at
 
 
+def delete_cache_entry(key: str) -> bool:
+    with get_connection() as conn:
+        cursor = conn.execute("DELETE FROM cache_entries WHERE key = ?", (key,))
+        conn.commit()
+        return cursor.rowcount > 0
+
+
 def get_history_for_date(event_date: str) -> list[dict]:
     with get_connection() as conn:
         rows = conn.execute(

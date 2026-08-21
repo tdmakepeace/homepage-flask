@@ -9,8 +9,9 @@ import requests
 from app.db import get_cache_entry, set_cache_entry
 
 LEAGUE_ID = "267979"
-STANDINGS_URL = f"https://site.api.espn.com/apis/v2/sports/rugby/{LEAGUE_ID}/standings"
-SCOREBOARD_URL = f"https://site.api.espn.com/apis/site/v2/sports/rugby/{LEAGUE_ID}/scoreboard"
+# site.api.espn.com currently 403s rugby; the site-web host is what espn.co.uk uses.
+STANDINGS_URL = f"https://site.web.api.espn.com/apis/v2/sports/rugby/{LEAGUE_ID}/standings"
+SCOREBOARD_URL = f"https://site.web.api.espn.com/apis/site/v2/sports/rugby/{LEAGUE_ID}/scoreboard"
 CACHE_KEY = "premiership_rugby"
 _UK_TZ = ZoneInfo("Europe/London")
 

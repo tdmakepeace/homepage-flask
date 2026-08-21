@@ -1,6 +1,6 @@
 # Home Dashboard
 
-A personal Flask homepage dashboard with a modern glassmorphism UI. It brings together weather, BBC news, Premiership and International Rugby, quick links, and historical "On This Day" events in a responsive bento-grid layout.
+A personal Flask homepage dashboard with a modern glassmorphism UI. It brings together weather, BBC news, AMD document watches, Premiership and International Rugby, Cursor search analysis, quick links, and historical "On This Day" events in a responsive bento-grid layout.
 
 ## Features
 
@@ -19,29 +19,40 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Each headline links directly to the article on **bbc.co.uk**
 - Refreshes automatically every **2 hours** while the page is open
 
-### 3. Quick Links
+### 3. Pollara & Vulcano
+- Recent documents and articles about **AMD Pollara** and **Vulcano NIC** from the last **14 days**
+- Powered by [Google News RSS](https://news.google.com/) (free, no API key)
+- Each item links out to the source and is tagged Pollara, Vulcano, or both
+- Refreshes automatically every **hour** while the page is open
+
+### 4. AMD
+- Company-wide **AMD** documents and articles from the last **14 days**
+- Same Google News search as Pollara & Vulcano, scoped to AMD as a whole
+- Refreshes automatically every **hour** while the page is open
+
+### 5. Quick Links
 - Add your own favourite links from the dashboard
 - Delete links you no longer need
 - All links are stored in SQLite and persist across restarts
 
-### 4. On This Day
+### 6. On This Day
 - Historical events for today's date from Wikipedia
 - **UK** events shown first, plus **World** events
 - Data is fetched and cached in the local database
 - Automatically refreshed every day at **07:00**
 - On startup, if today's data is missing, a refresh runs immediately
 
-### 5. Bing Daily
+### 7. Bing Daily
 - The Bing "Photo of the Day" wallpaper, with its title and copyright
 - **Refresh** button pulls a different image from the last several days of Bing archives
 - Proxied through the backend to avoid browser CORS issues (no API key required)
 
-### 6. NASA Picture
+### 8. NASA Picture
 - A NASA **Astronomy Picture of the Day**, with title and credit
 - **Refresh** button fetches a new random APOD
 - Uses NASA's `DEMO_KEY` by default; set your own key via the `nasa_api_key` setting or the `NASA_API_KEY` environment variable to raise rate limits
 
-### 7. Stock Ticker
+### 9. Stock Ticker
 - A ticker line across the top of the dashboard for the markets you follow
 - **Search** any symbol or company name and add it to the line
 - Each pill shows the live price and the day's change (green up / red down), refreshed every 30 seconds while the page is open
@@ -49,18 +60,25 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Hover the chart for a price/time tooltip
 - Powered by Yahoo Finance's public endpoints (no API key), proxied server-side
 
-### 8. Premiership Rugby
+### 10. Premiership Rugby
 - Upcoming **Premiership Rugby** fixtures, latest results, and the full league table
 - Top-four playoff places highlighted in the standings
 - Results are **cached locally**; use **Refresh** to pull the latest from ESPN
 - Collapsed by default (with Weather, On This Day, and BBC News); expand to load
 - Powered by ESPN's public rugby endpoints (no API key), proxied server-side
 
-### 9. International Rugby
+### 11. International Rugby
 - Next **10** international fixtures and last **10** results
 - Covers Test matches, Six Nations, Rugby Championship, Nations Championship, Lions Tour, and World Cup
 - Competition label on each match; cached locally with a **Refresh** button
 - Collapsed by default; expand to load
+
+### 12. Search Analysis
+- Type a topic and a **Cursor cloud agent** searches the live web
+- After submit, the widget **polls every 30 seconds** until the run finishes
+- When complete, it shows a **Review in Cursor** link plus **Re-run** and **Delete**
+- Ask a **follow-up** on the same agent without starting a new one
+- Needs a Cursor API key (`CURSOR_API_KEY`, the `cursor_api_key` setting, or `db/cursor_api_key.txt`)
 
 ### UI
 - Modern dark-first design with light mode toggle
@@ -76,12 +94,15 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 |---------|----------|
 | Stocks | 30s |
 | BBC News | 360s (6 min) |
+| Pollara & Vulcano | 3600s (1 h) |
+| AMD | 3600s (1 h) |
 | Weather | 1800s (30 min) |
 | Premiership Rugby | 3600s (1 h) |
 | International Rugby | 3600s (1 h) |
 | On This Day | 43200s (12 h) |
 | Bing Daily | 43200s (12 h) |
 | NASA Picture | 43200s (12 h) |
+| Search Analysis | 30s while a run is in progress |
 
 ## Requirements
 
@@ -159,7 +180,7 @@ db/homepage.db
 | `history_events` | Cached Wikipedia "On This Day" events |
 | `timezone_clocks` | Saved world-clock timezones |
 | `stocks` | Saved stock ticker symbols |
-| `cache_entries` | Cached payloads (Premiership & International Rugby) |
+| `cache_entries` | Cached payloads (rugby, search analysis, and other tiles) |
 
 When running via Docker, mount `./db:/app/db` (configured in `docker-compose.yml`) to keep data persistent on your host machine.
 
@@ -175,6 +196,13 @@ If the app starts and no events exist for today (first run, or restart after 07:
 Gunicorn runs with a single worker (`-w 1`) to ensure only one scheduler instance is active.
 
 ## Configuration
+
+### Cursor Search Analysis
+Create a user API key at [Cursor Dashboard → API Keys](https://cursor.com/dashboard/api), then provide it in one of these ways (first match wins):
+
+1. Environment variable `CURSOR_API_KEY`
+2. Settings row: `INSERT INTO settings (key, value) VALUES ('cursor_api_key', 'your-key-here');`
+3. File `db/cursor_api_key.txt` (gitignored, same folder as the SQLite database)
 
 ### Default weather location
 Search any location on the Weather tile to view it — this does **not** change your home. To make the current location your home, click **Set as default**, which saves it via `POST /api/location/default`. The home location loads automatically on every page visit.
@@ -195,6 +223,7 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `DB_DIR` | `./db` | Directory for the SQLite database file |
 | `DISABLE_SCHEDULER` | unset | Set to `1` to disable the 07:00 history job |
 | `NASA_API_KEY` | `DEMO_KEY` | API key for NASA's Astronomy Picture of the Day |
+| `CURSOR_API_KEY` | unset | User or service-account key for the Search Analysis cloud agent. A key file at `db/cursor_api_key.txt` or the `cursor_api_key` setting also works. |
 
 ## API Endpoints
 
@@ -206,6 +235,14 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `GET` | `/api/geocode?q=` | Location search |
 | `GET` | `/api/news` | Cached BBC UK + World headlines |
 | `POST` | `/api/news/refresh` | Force-refresh BBC news cache |
+| `GET` | `/api/nic-docs` | Cached Pollara / Vulcano documents from the last 14 days |
+| `POST` | `/api/nic-docs/refresh` | Force-refresh NIC document search |
+| `GET` | `/api/amd-news` | Cached company-wide AMD documents from the last 14 days |
+| `POST` | `/api/amd-news/refresh` | Force-refresh AMD document search |
+| `GET` | `/api/search-analysis` | Latest Cursor search-analysis job (polls the cloud agent if still running) |
+| `POST` | `/api/search-analysis` | Launch a no-repo cloud agent to research `{ "query": "..." }` |
+| `POST` | `/api/search-analysis/follow-up` | Send a follow-up prompt to the last agent `{ "prompt": "..." }` |
+| `DELETE` | `/api/search-analysis` | Remove the saved search from the dashboard |
 | `GET` | `/api/history` | Cached On This Day events |
 | `POST` | `/api/history/refresh` | Force-refresh On This Day from Wikipedia |
 | `GET` | `/api/photo/bing` | Cached Bing photo |
@@ -239,6 +276,8 @@ Homepage/
 │   ├── cache_store.py   # Shared JSON cache helpers
 │   ├── weather.py       # Open-Meteo integration
 │   ├── news.py          # BBC RSS integration
+│   ├── nic_docs.py      # Google News search for Pollara / Vulcano and company-wide AMD
+│   ├── cursor_agent.py  # Cursor cloud agent for internet search analysis
 │   ├── history.py       # Wikipedia On This Day
 │   ├── photos.py        # Bing + NASA photo integrations
 │   ├── stocks.py        # Yahoo Finance stock search/quotes/history
@@ -269,12 +308,15 @@ Homepage/
 
 - **Weather:** [Open-Meteo](https://open-meteo.com/) — free, no API key required
 - **News:** [BBC RSS feeds](https://www.bbc.co.uk/news) — UK and World headlines
+- **Pollara & Vulcano:** [Google News RSS](https://news.google.com/) — documents from the last 14 days matching AMD Pollara or Vulcano NIC
+- **AMD:** [Google News RSS](https://news.google.com/) — company-wide AMD documents from the last 14 days
 - **History:** [Wikipedia On This Day API](https://www.mediawiki.org/wiki/API:Main_page) — refreshed daily and cached locally
 - **Bing Daily:** [Bing HPImageArchive](https://www.bing.com/) — daily wallpaper, proxied server-side
 - **NASA Picture:** [NASA APOD API](https://api.nasa.gov/) — Astronomy Picture of the Day
 - **Stocks:** [Yahoo Finance](https://finance.yahoo.com/) — public quote, search, and chart endpoints, proxied server-side (no API key; for personal/educational use)
 - **Premiership Rugby:** [ESPN](https://www.espn.co.uk/rugby/) — public standings and scoreboard endpoints, proxied server-side (no API key; for personal/educational use)
 - **International Rugby:** [ESPN](https://www.espn.co.uk/rugby/) — Test matches, Six Nations, Rugby Championship, and related tournaments
+- **Search Analysis:** [Cursor Cloud Agents API](https://cursor.com/docs/cloud-agent/api/endpoints) — no-repo agent that searches the web and returns a briefing
 
 ## Screenshot
 

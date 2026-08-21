@@ -18,6 +18,15 @@
   const internationalRugbyRefresh = document.getElementById("international-rugby-refresh");
   const weatherRefresh = document.getElementById("weather-refresh");
   const newsRefresh = document.getElementById("news-refresh");
+  const nicDocsContent = document.getElementById("nic-docs-content");
+  const nicDocsRefresh = document.getElementById("nic-docs-refresh");
+  const amdNewsContent = document.getElementById("amd-news-content");
+  const amdNewsRefresh = document.getElementById("amd-news-refresh");
+  const searchAnalysisContent = document.getElementById("search-analysis-content");
+  const searchAnalysisRefresh = document.getElementById("search-analysis-refresh");
+  const searchAnalysisForm = document.getElementById("search-analysis-form");
+  const searchAnalysisQuery = document.getElementById("search-analysis-query");
+  const searchAnalysisSubmit = document.getElementById("search-analysis-submit");
   const historyRefresh = document.getElementById("history-refresh");
   const linksRefresh = document.getElementById("links-refresh");
   const stocksRefresh = document.getElementById("stocks-refresh");
@@ -26,6 +35,8 @@
   const SECTION_INTERVALS_MS = {
     weather: 1800 * 1000,
     news: 360 * 1000,
+    "nic-docs": 3600 * 1000,
+    "amd-news": 3600 * 1000,
     history: 43200 * 1000,
     rugby: 3600 * 1000,
     "international-rugby": 3600 * 1000,
@@ -80,6 +91,8 @@
   let clockSearchTimeout = null;
   let weatherData = null;
   let selectedWeatherDate = null;
+  let analysisPollTimer = null;
+  let analysisBusy = false;
 
   function todayDateString() {
     const now = new Date();
@@ -748,6 +761,308 @@
     }
   }
 
+  function formatDocDate(iso) {
+    if (!iso) return "";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  }
+
+  async function loadDocWatch(options, config) {
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+    setRefreshLoading(config.button, true);
+    if (!background) showSkeleton(config.content);
+    try {
+      const res = forceRefresh
+        ? await fetch(config.refreshEndpoint, { method: "POST" })
+        : await fetch(config.getEndpoint);
+      if (!res.ok) throw new Error(config.errorMessage);
+      const data = await res.json();
+      const items = data.items || [];
+      const days = data.window_days || 14;
+
+      if (!items.length) {
+        config.content.innerHTML = `
+          <p class="empty-msg">No ${escapeHtml(config.emptyName)} in the last ${days} days.</p>
+        `;
+        return;
+      }
+
+      config.content.innerHTML = `
+        <p class="docs-intro">Updated in the last ${days} days</p>
+        <ul class="news-list">
+          ${items
+            .map((item) => {
+              const date = formatDocDate(item.published);
+              const topics = (item.topics || [])
+                .map((topic) => `<span class="docs-topic">${escapeHtml(topic)}</span>`)
+                .join("");
+              const meta = [item.source, date].filter(Boolean).join(" · ");
+              return `
+                <li class="news-item">
+                  <a class="news-item-link" href="${escapeAttr(item.link)}" target="_blank" rel="noopener noreferrer">
+                    <span class="news-thumb news-thumb-placeholder" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>
+                        <path d="M5 7h9a2 2 0 0 1 2 2v12H7a2 2 0 0 1-2-2V7z"/>
+                        <path d="M9 11h5M9 15h3"/>
+                      </svg>
+                    </span>
+                    <span class="news-item-text">
+                      <span class="news-item-title">${escapeHtml(item.title)}</span>
+                      <span class="news-item-source docs-item-meta">
+                        ${topics}
+                        <span>${escapeHtml(meta)}</span>
+                      </span>
+                    </span>
+                  </a>
+                </li>`;
+            })
+            .join("")}
+        </ul>
+      `;
+    } catch (err) {
+      if (!background) {
+        config.content.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
+    } finally {
+      setRefreshLoading(config.button, false);
+    }
+  }
+
+  function loadNicDocs(options = {}) {
+    return loadDocWatch(options, {
+      content: nicDocsContent,
+      button: nicDocsRefresh,
+      getEndpoint: "/api/nic-docs",
+      refreshEndpoint: "/api/nic-docs/refresh",
+      errorMessage: "Failed to load NIC documents",
+      emptyName: "Pollara or Vulcano documents",
+    });
+  }
+
+  function loadAmdNews(options = {}) {
+    return loadDocWatch(options, {
+      content: amdNewsContent,
+      button: amdNewsRefresh,
+      getEndpoint: "/api/amd-news",
+      refreshEndpoint: "/api/amd-news/refresh",
+      errorMessage: "Failed to load AMD documents",
+      emptyName: "AMD documents",
+    });
+  }
+
+  function isAnalysisActive(status) {
+    return status === "STARTING" || status === "CREATING" || status === "RUNNING";
+  }
+
+  function stopAnalysisPoll() {
+    clearTimeout(analysisPollTimer);
+    analysisPollTimer = null;
+  }
+
+  function scheduleAnalysisPoll() {
+    stopAnalysisPoll();
+    analysisPollTimer = setTimeout(() => {
+      loadSearchAnalysis({ background: true });
+    }, 30000);
+  }
+
+  function analysisStatusLabel(status) {
+    if (status === "STARTING" || status === "CREATING") return "Starting cloud agent";
+    if (status === "RUNNING") return "Searching the web";
+    if (status === "FINISHED") return "Briefing ready";
+    if (status === "ERROR") return "Agent error";
+    if (status === "CANCELLED") return "Cancelled";
+    if (status === "EXPIRED") return "Expired";
+    return status || "Idle";
+  }
+
+  function setAnalysisFormBusy(busy) {
+    analysisBusy = busy;
+    if (searchAnalysisSubmit) searchAnalysisSubmit.disabled = busy;
+    const followBtn = document.getElementById("search-analysis-follow-submit");
+    if (followBtn) followBtn.disabled = busy;
+  }
+
+  function renderSearchAnalysis(data) {
+    if (!searchAnalysisContent) return;
+    const configured = Boolean(data && data.configured);
+    const status = (data && data.status) || "";
+    const active = isAnalysisActive(status);
+
+    if (!configured && !status) {
+      searchAnalysisContent.innerHTML = `
+        <p class="empty-msg">
+          Add a Cursor API key to enable this widget. Create a key in the
+          <a href="https://cursor.com/dashboard/api" target="_blank" rel="noopener noreferrer">Cursor dashboard</a>,
+          then set <code>CURSOR_API_KEY</code> or save it in <code>db/cursor_api_key.txt</code>.
+        </p>`;
+      return;
+    }
+
+    if (!status) {
+      searchAnalysisContent.innerHTML =
+        '<p class="empty-msg">Ask a Cursor cloud agent to search the web and brief you.</p>';
+      return;
+    }
+
+    const statusClass = active ? "is-running" : status === "FINISHED" ? "is-done" : "is-error";
+    const topic = data.follow_up || data.query || "";
+    const topicLabel = data.follow_up ? "Follow-up" : "Topic";
+    const cursorUrl =
+      data.url || (data.agent_id ? `https://cursor.com/agents/${data.agent_id}` : "");
+    const complete = !active && Boolean(status);
+    const analysisActions = complete
+      ? `<div class="analysis-actions">
+          ${
+            cursorUrl
+              ? `<a class="analysis-agent-link" href="${escapeAttr(cursorUrl)}" target="_blank" rel="noopener noreferrer">Review in Cursor</a>`
+              : ""
+          }
+          ${
+            data.query
+              ? `<button type="button" class="btn-text" id="search-analysis-rerun">Re-run</button>`
+              : ""
+          }
+          <button type="button" class="btn-text analysis-delete" id="search-analysis-delete">Delete</button>
+        </div>`
+      : "";
+
+    let body = "";
+    if (status === "STARTING" || status === "CREATING") {
+      body = '<p class="empty-msg">Provisioning a Cursor cloud agent. Checking for updates every 30 seconds.</p>';
+    } else if (status === "RUNNING") {
+      body = '<p class="empty-msg">The cloud agent is searching and analysing. Checking for updates every 30 seconds.</p>';
+    } else if (data.error && status !== "FINISHED") {
+      body = `<p class="error-msg">${escapeHtml(data.error)}</p>`;
+    }
+
+    const followUp =
+      configured && status === "FINISHED"
+        ? `<form id="search-analysis-follow-form" class="analysis-form analysis-follow-up">
+            <input type="text" id="search-analysis-follow-query" maxlength="2000" placeholder="Ask a follow-up..." required aria-label="Follow-up question">
+            <button type="submit" class="btn-primary" id="search-analysis-follow-submit">Follow up</button>
+          </form>`
+        : "";
+
+    searchAnalysisContent.innerHTML = `
+      <div class="analysis-status">
+        <span class="analysis-status-label ${statusClass}">${escapeHtml(analysisStatusLabel(status))}</span>
+        <span class="analysis-topic">${escapeHtml(topicLabel)}: <strong>${escapeHtml(topic)}</strong></span>
+      </div>
+      ${analysisActions}
+      ${body}
+      ${followUp}
+    `;
+
+    const followForm = document.getElementById("search-analysis-follow-form");
+    if (followForm) {
+      followForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const input = document.getElementById("search-analysis-follow-query");
+        submitSearchAnalysis("/api/search-analysis/follow-up", {
+          prompt: (input && input.value.trim()) || "",
+        });
+      });
+    }
+
+    const rerunBtn = document.getElementById("search-analysis-rerun");
+    if (rerunBtn) {
+      rerunBtn.addEventListener("click", () => {
+        if (searchAnalysisQuery) searchAnalysisQuery.value = data.query;
+        submitSearchAnalysis("/api/search-analysis", { query: data.query });
+      });
+    }
+
+    const deleteBtn = document.getElementById("search-analysis-delete");
+    if (deleteBtn) {
+      deleteBtn.addEventListener("click", () => deleteSearchAnalysis(data.query));
+    }
+  }
+
+  async function loadSearchAnalysis(options = {}) {
+    if (!searchAnalysisContent) return;
+    const background = Boolean(options.background);
+    setRefreshLoading(searchAnalysisRefresh, true);
+    try {
+      const res = await fetch("/api/search-analysis");
+      const data = await res.json();
+      if (!res.ok && !data.status) {
+        throw new Error(data.error || "Failed to load search analysis");
+      }
+      renderSearchAnalysis(data);
+      if (isAnalysisActive(data.status)) {
+        setAnalysisFormBusy(true);
+        scheduleAnalysisPoll();
+      } else {
+        setAnalysisFormBusy(false);
+        stopAnalysisPoll();
+      }
+    } catch (err) {
+      stopAnalysisPoll();
+      setAnalysisFormBusy(false);
+      if (!background) {
+        searchAnalysisContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
+    } finally {
+      setRefreshLoading(searchAnalysisRefresh, false);
+    }
+  }
+
+  async function submitSearchAnalysis(endpoint, body) {
+    if (analysisBusy) return;
+    const value = body.query || body.prompt || "";
+    if (value.trim().length < 3) return;
+
+    setAnalysisFormBusy(true);
+    searchAnalysisContent.innerHTML =
+      '<p class="empty-msg">Starting a Cursor cloud agent…</p>';
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to start analysis");
+      renderSearchAnalysis(data);
+      if (isAnalysisActive(data.status)) {
+        scheduleAnalysisPoll();
+      } else {
+        setAnalysisFormBusy(false);
+      }
+    } catch (err) {
+      setAnalysisFormBusy(false);
+      searchAnalysisContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+    }
+  }
+
+  async function deleteSearchAnalysis(query) {
+    const label = (query || "this search").trim() || "this search";
+    if (!confirm(`Delete ${label}?`)) return;
+    try {
+      const res = await fetch("/api/search-analysis", { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to delete search");
+      stopAnalysisPoll();
+      setAnalysisFormBusy(false);
+      renderSearchAnalysis(data);
+    } catch (err) {
+      alert(err.message);
+    }
+  }
+
+  function bindSearchAnalysisForm() {
+    if (!searchAnalysisForm) return;
+    searchAnalysisForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const query = (searchAnalysisQuery && searchAnalysisQuery.value.trim()) || "";
+      submitSearchAnalysis("/api/search-analysis", { query });
+    });
+  }
+
   function renderHistoryList(events, limit) {
     if (!events || !events.length) {
       return '<p class="empty-msg">No events for this section.</p>';
@@ -1051,6 +1366,8 @@
   function loadSection(loader, options = {}) {
     if (loader === "weather") return loadWeather(options);
     if (loader === "news") return loadNews(options);
+    if (loader === "nic-docs") return loadNicDocs(options);
+    if (loader === "amd-news") return loadAmdNews(options);
     if (loader === "history") return loadHistory(options);
     if (loader === "rugby") return loadRugby(options);
     if (loader === "international-rugby") return loadInternationalRugby(options);
@@ -1058,6 +1375,7 @@
     if (loader === "nasa") return loadNasaPhoto(options);
     if (loader === "links") return loadLinks(options);
     if (loader === "stocks") return loadStockQuotes(options);
+    if (loader === "search-analysis") return loadSearchAnalysis(options);
     return Promise.resolve();
   }
 
@@ -1881,6 +2199,8 @@
 
     bindSectionRefresh(weatherRefresh, "weather-card", "weather");
     bindSectionRefresh(newsRefresh, "news-card", "news");
+    bindSectionRefresh(nicDocsRefresh, "nic-docs-card", "nic-docs");
+    bindSectionRefresh(amdNewsRefresh, "amd-news-card", "amd-news");
     bindSectionRefresh(historyRefresh, "history-card", "history");
     bindSectionRefresh(linksRefresh, "links-card", "links");
     bindSectionRefresh(bingRefresh, "bing-card", "bing");
@@ -1891,6 +2211,12 @@
       "international-rugby-card",
       "international-rugby"
     );
+    bindSectionRefresh(
+      searchAnalysisRefresh,
+      "search-analysis-card",
+      "search-analysis"
+    );
+    bindSearchAnalysisForm();
 
     if (locationSearch) {
       locationSearch.placeholder = currentLocation.name;

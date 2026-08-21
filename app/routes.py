@@ -6,8 +6,16 @@ import requests
 from flask import Blueprint, Response, jsonify, render_template, request, url_for
 
 from app import db
+from app.cursor_agent import (
+    CursorAgentError,
+    clear_analysis,
+    follow_up_analysis,
+    get_analysis,
+    start_analysis,
+)
 from app.history import get_today_history, refresh_today_history
 from app.news import get_news, refresh_news
+from app.nic_docs import get_amd_news, get_nic_docs, refresh_amd_news, refresh_nic_docs
 from app.photos import get_bing_photo, get_nasa_photo, refresh_bing_photo, refresh_nasa_photo
 from app.international_rugby import get_international_rugby, refresh_international_rugby
 from app.rugby import get_rugby, refresh_rugby
@@ -107,6 +115,86 @@ def api_news():
 def api_news_refresh():
     try:
         return jsonify(refresh_news())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/nic-docs")
+def api_nic_docs():
+    try:
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(get_nic_docs(force_refresh=force))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/nic-docs/refresh", methods=["POST"])
+def api_nic_docs_refresh():
+    try:
+        return jsonify(refresh_nic_docs())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/amd-news")
+def api_amd_news():
+    try:
+        force = request.args.get("refresh", "").lower() in ("1", "true", "yes")
+        return jsonify(get_amd_news(force_refresh=force))
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/amd-news/refresh", methods=["POST"])
+def api_amd_news_refresh():
+    try:
+        return jsonify(refresh_amd_news())
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/search-analysis")
+def api_search_analysis_get():
+    try:
+        return jsonify(get_analysis())
+    except CursorAgentError as exc:
+        payload = get_analysis(refresh=False)
+        payload["error"] = str(exc)
+        return jsonify(payload), exc.status_code
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/search-analysis", methods=["POST"])
+def api_search_analysis_post():
+    data = request.get_json(silent=True) or {}
+    query = (data.get("query") or "").strip()
+    try:
+        return jsonify(start_analysis(query)), 202
+    except CursorAgentError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/search-analysis/follow-up", methods=["POST"])
+def api_search_analysis_follow_up():
+    data = request.get_json(silent=True) or {}
+    prompt = (data.get("prompt") or data.get("query") or "").strip()
+    try:
+        return jsonify(follow_up_analysis(prompt)), 202
+    except CursorAgentError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/search-analysis", methods=["DELETE"])
+def api_search_analysis_delete():
+    try:
+        return jsonify(clear_analysis())
+    except CursorAgentError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 

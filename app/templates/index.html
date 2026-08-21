@@ -329,6 +329,44 @@
     </div>
 
     <div class="grid-column grid-column-right">
+    <section class="card card-analysis is-collapsed" id="search-analysis-card" data-collapsible data-loader="search-analysis" aria-labelledby="search-analysis-title">
+      <div class="card-header">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="search-analysis-panel">
+          <span class="card-title">
+            <span class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="11" cy="11" r="7"/>
+                <path d="M20 20l-3-3"/>
+                <path d="M8 11h6M11 8v6"/>
+              </svg>
+            </span>
+            <h2 id="search-analysis-title">Search Analysis</h2>
+          </span>
+          <svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+        <div class="card-header-actions">
+          <button id="search-analysis-refresh" class="btn-refresh" type="button" aria-label="Refresh search analysis status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v5h-5"/>
+            </svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+      <div class="card-body" id="search-analysis-panel">
+        <form id="search-analysis-form" class="analysis-form">
+          <input type="text" id="search-analysis-query" maxlength="2000" placeholder="Topic to research..." required aria-label="Search analysis topic">
+          <button type="submit" class="btn-primary" id="search-analysis-submit">Analyse</button>
+        </form>
+        <div id="search-analysis-content">
+          <p class="empty-msg">Ask a Cursor cloud agent to search the web and brief you.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="card card-history is-collapsed" id="history-card" data-collapsible data-loader="history" aria-labelledby="history-title">
       <div class="card-header">
         <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="history-content">
@@ -386,6 +424,70 @@
         </div>
       </div>
       <div class="card-body" id="news-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+
+    <section class="card card-news card-nic-docs is-collapsed" id="nic-docs-card" data-collapsible data-loader="nic-docs" aria-labelledby="nic-docs-title">
+      <div class="card-header">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="nic-docs-content">
+          <span class="card-title">
+            <span class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>
+                <path d="M5 7h9a2 2 0 0 1 2 2v12H7a2 2 0 0 1-2-2V7z"/>
+                <path d="M9 11h5M9 15h3"/>
+              </svg>
+            </span>
+            <h2 id="nic-docs-title">Pollara &amp; Vulcano</h2>
+          </span>
+          <svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+        <div class="card-header-actions">
+          <button id="nic-docs-refresh" class="btn-refresh" type="button" aria-label="Refresh Pollara and Vulcano documents">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v5h-5"/>
+            </svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+      <div class="card-body" id="nic-docs-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+
+    <section class="card card-news card-amd-news is-collapsed" id="amd-news-card" data-collapsible data-loader="amd-news" aria-labelledby="amd-news-title">
+      <div class="card-header">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="amd-news-content">
+          <span class="card-title">
+            <span class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"/>
+                <path d="M5 7h9a2 2 0 0 1 2 2v12H7a2 2 0 0 1-2-2V7z"/>
+                <path d="M9 11h5M9 15h3"/>
+              </svg>
+            </span>
+            <h2 id="amd-news-title">AMD</h2>
+          </span>
+          <svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+        <div class="card-header-actions">
+          <button id="amd-news-refresh" class="btn-refresh" type="button" aria-label="Refresh AMD documents">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v5h-5"/>
+            </svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+      <div class="card-body" id="amd-news-content">
         <div class="skeleton-block"></div>
       </div>
     </section>

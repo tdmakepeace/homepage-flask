@@ -3,7 +3,7 @@
 import json
 from typing import Callable
 
-from app.db import get_cache_entry, set_cache_entry
+from app.db import delete_cache_entry, get_cache_entry, set_cache_entry
 
 
 def read_cache(key: str) -> tuple[dict | None, str | None]:
@@ -25,6 +25,10 @@ def write_cache(key: str, data: dict) -> dict:
     payload["fetched_at"] = fetched_at
     payload["cached"] = False
     return payload
+
+
+def clear_cache(key: str) -> bool:
+    return delete_cache_entry(key)
 
 
 def cached_or_fetch(

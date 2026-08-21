@@ -1517,6 +1517,60 @@ body {
   color: var(--danger);
 }
 
+.analysis-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 28rem;
+  overflow-y: auto;
+}
+
+.analysis-row {
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.analysis-row:first-child {
+  padding-top: 0;
+}
+
+.analysis-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.analysis-row-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.analysis-row-head .analysis-topic {
+  flex: 1 1 8rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.analysis-row-head .analysis-actions {
+  margin: 0 0 0 auto;
+}
+
+.analysis-expiry {
+  margin: 0.35rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.analysis-row .empty-msg,
+.analysis-row .error-msg {
+  margin-top: 0.4rem;
+}
+
 .analysis-topic {
   color: var(--text-muted);
   min-width: 0;
@@ -1603,8 +1657,8 @@ body {
 }
 
 .analysis-follow-up {
-  margin-top: 1rem;
-  padding-top: 0.85rem;
+  margin-top: 0.65rem;
+  padding-top: 0.65rem;
   border-top: 1px solid var(--card-border);
 }
 

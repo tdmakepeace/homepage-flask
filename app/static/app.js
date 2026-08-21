@@ -870,29 +870,109 @@
   }
 
   function analysisStatusLabel(status) {
-    if (status === "STARTING" || status === "CREATING") return "Starting cloud agent";
-    if (status === "RUNNING") return "Searching the web";
-    if (status === "FINISHED") return "Briefing ready";
-    if (status === "ERROR") return "Agent error";
+    if (status === "STARTING" || status === "CREATING") return "Starting";
+    if (status === "RUNNING") return "Searching";
+    if (status === "FINISHED") return "Ready";
+    if (status === "ERROR") return "Error";
     if (status === "CANCELLED") return "Cancelled";
     if (status === "EXPIRED") return "Expired";
     return status || "Idle";
   }
 
+  function analysisItems(data) {
+    if (Array.isArray(data && data.items)) return data.items;
+    if (data && data.status) return [data];
+    return [];
+  }
+
+  function formatAnalysisExpiry(iso) {
+    if (!iso) return "";
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("en-GB", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
   function setAnalysisFormBusy(busy) {
     analysisBusy = busy;
-    if (searchAnalysisSubmit) searchAnalysisSubmit.disabled = busy;
-    const followBtn = document.getElementById("search-analysis-follow-submit");
-    if (followBtn) followBtn.disabled = busy;
+    const atLimit = searchAnalysisSubmit && searchAnalysisSubmit.dataset.atLimit === "1";
+    if (searchAnalysisSubmit) searchAnalysisSubmit.disabled = Boolean(busy && atLimit) || atLimit;
+  }
+
+  function renderAnalysisRow(item, configured) {
+    const status = item.status || "";
+    const active = isAnalysisActive(status);
+    const statusClass = active ? "is-running" : status === "FINISHED" ? "is-done" : "is-error";
+    const topic = item.follow_up || item.query || "Search";
+    const cursorUrl =
+      item.url || (item.agent_id ? `https://cursor.com/agents/${item.agent_id}` : "");
+    const expiry = formatAnalysisExpiry(item.expires_at);
+    const itemId = escapeAttr(item.id || "");
+
+    let body = "";
+    if (status === "STARTING" || status === "CREATING") {
+      body = '<p class="empty-msg">Provisioning. Next check in 30 seconds.</p>';
+    } else if (status === "RUNNING") {
+      body = '<p class="empty-msg">Searching the web. Next check in 30 seconds.</p>';
+    } else if (item.error && status !== "FINISHED") {
+      body = `<p class="error-msg">${escapeHtml(item.error)}</p>`;
+    }
+
+    const reviewLink = cursorUrl
+      ? `<a class="analysis-agent-link" href="${escapeAttr(cursorUrl)}" target="_blank" rel="noopener noreferrer">Review in Cursor</a>`
+      : `<span class="analysis-topic"><strong>${escapeHtml(topic)}</strong></span>`;
+
+    const actions = active
+      ? ""
+      : `<div class="analysis-actions">
+          ${
+            item.query
+              ? `<button type="button" class="btn-text" data-analysis-rerun="${itemId}">Re-run</button>`
+              : ""
+          }
+          <button type="button" class="btn-text analysis-delete" data-analysis-delete="${itemId}">Delete</button>
+        </div>`;
+
+    const followUp =
+      configured && status === "FINISHED"
+        ? `<form class="analysis-form analysis-follow-up" data-analysis-follow="${itemId}">
+            <input type="text" maxlength="2000" placeholder="Ask a follow-up..." required aria-label="Follow-up for ${escapeAttr(topic)}">
+            <button type="submit" class="btn-primary">Follow up</button>
+          </form>`
+        : "";
+
+    return `
+      <li class="analysis-row" data-id="${itemId}">
+        <div class="analysis-row-head">
+          <span class="analysis-status-label ${statusClass}">${escapeHtml(analysisStatusLabel(status))}</span>
+          ${reviewLink}
+          <span class="analysis-topic">${escapeHtml(item.query || topic)}</span>
+          ${actions}
+        </div>
+        ${expiry ? `<p class="analysis-expiry">Expires ${escapeHtml(expiry)}</p>` : ""}
+        ${body}
+        ${followUp}
+      </li>`;
   }
 
   function renderSearchAnalysis(data) {
     if (!searchAnalysisContent) return;
     const configured = Boolean(data && data.configured);
-    const status = (data && data.status) || "";
-    const active = isAnalysisActive(status);
+    const items = analysisItems(data);
+    const maxItems = Number(data && data.max) || 10;
+    const atLimit = items.length >= maxItems;
 
-    if (!configured && !status) {
+    if (searchAnalysisSubmit) {
+      searchAnalysisSubmit.dataset.atLimit = atLimit ? "1" : "0";
+      searchAnalysisSubmit.disabled = atLimit;
+    }
+
+    if (!configured && !items.length) {
       searchAnalysisContent.innerHTML = `
         <p class="empty-msg">
           Add a Cursor API key to enable this widget. Create a key in the
@@ -902,84 +982,49 @@
       return;
     }
 
-    if (!status) {
+    if (!items.length) {
       searchAnalysisContent.innerHTML =
         '<p class="empty-msg">Ask a Cursor cloud agent to search the web and brief you.</p>';
       return;
     }
 
-    const statusClass = active ? "is-running" : status === "FINISHED" ? "is-done" : "is-error";
-    const topic = data.follow_up || data.query || "";
-    const topicLabel = data.follow_up ? "Follow-up" : "Topic";
-    const cursorUrl =
-      data.url || (data.agent_id ? `https://cursor.com/agents/${data.agent_id}` : "");
-    const complete = !active && Boolean(status);
-    const analysisActions = complete
-      ? `<div class="analysis-actions">
-          ${
-            cursorUrl
-              ? `<a class="analysis-agent-link" href="${escapeAttr(cursorUrl)}" target="_blank" rel="noopener noreferrer">Review in Cursor</a>`
-              : ""
-          }
-          ${
-            data.query
-              ? `<button type="button" class="btn-text" id="search-analysis-rerun">Re-run</button>`
-              : ""
-          }
-          <button type="button" class="btn-text analysis-delete" id="search-analysis-delete">Delete</button>
-        </div>`
+    const limitNote = atLimit
+      ? `<p class="empty-msg">Limit of ${maxItems} searches reached. Delete one to start another.</p>`
       : "";
 
-    let body = "";
-    if (status === "STARTING" || status === "CREATING") {
-      body = '<p class="empty-msg">Provisioning a Cursor cloud agent. Checking for updates every 30 seconds.</p>';
-    } else if (status === "RUNNING") {
-      body = '<p class="empty-msg">The cloud agent is searching and analysing. Checking for updates every 30 seconds.</p>';
-    } else if (data.error && status !== "FINISHED") {
-      body = `<p class="error-msg">${escapeHtml(data.error)}</p>`;
-    }
-
-    const followUp =
-      configured && status === "FINISHED"
-        ? `<form id="search-analysis-follow-form" class="analysis-form analysis-follow-up">
-            <input type="text" id="search-analysis-follow-query" maxlength="2000" placeholder="Ask a follow-up..." required aria-label="Follow-up question">
-            <button type="submit" class="btn-primary" id="search-analysis-follow-submit">Follow up</button>
-          </form>`
-        : "";
-
     searchAnalysisContent.innerHTML = `
-      <div class="analysis-status">
-        <span class="analysis-status-label ${statusClass}">${escapeHtml(analysisStatusLabel(status))}</span>
-        <span class="analysis-topic">${escapeHtml(topicLabel)}: <strong>${escapeHtml(topic)}</strong></span>
-      </div>
-      ${analysisActions}
-      ${body}
-      ${followUp}
+      <ul class="analysis-list">
+        ${items.map((item) => renderAnalysisRow(item, configured)).join("")}
+      </ul>
+      ${limitNote}
     `;
 
-    const followForm = document.getElementById("search-analysis-follow-form");
-    if (followForm) {
-      followForm.addEventListener("submit", (event) => {
+    searchAnalysisContent.querySelectorAll("[data-analysis-follow]").forEach((form) => {
+      form.addEventListener("submit", (event) => {
         event.preventDefault();
-        const input = document.getElementById("search-analysis-follow-query");
-        submitSearchAnalysis("/api/search-analysis/follow-up", {
+        const input = form.querySelector("input");
+        const itemId = form.getAttribute("data-analysis-follow");
+        submitSearchAnalysis(`/api/search-analysis/${itemId}/follow-up`, {
           prompt: (input && input.value.trim()) || "",
         });
       });
-    }
+    });
 
-    const rerunBtn = document.getElementById("search-analysis-rerun");
-    if (rerunBtn) {
-      rerunBtn.addEventListener("click", () => {
-        if (searchAnalysisQuery) searchAnalysisQuery.value = data.query;
-        submitSearchAnalysis("/api/search-analysis", { query: data.query });
+    searchAnalysisContent.querySelectorAll("[data-analysis-rerun]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const itemId = button.getAttribute("data-analysis-rerun");
+        submitSearchAnalysis(`/api/search-analysis/${itemId}/rerun`, {});
       });
-    }
+    });
 
-    const deleteBtn = document.getElementById("search-analysis-delete");
-    if (deleteBtn) {
-      deleteBtn.addEventListener("click", () => deleteSearchAnalysis(data.query));
-    }
+    searchAnalysisContent.querySelectorAll("[data-analysis-delete]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const itemId = button.getAttribute("data-analysis-delete");
+        const row = button.closest(".analysis-row");
+        const label = (row && row.querySelector(".analysis-topic") && row.querySelector(".analysis-topic").textContent) || "this search";
+        deleteSearchAnalysis(itemId, label);
+      });
+    });
   }
 
   async function loadSearchAnalysis(options = {}) {
@@ -989,20 +1034,17 @@
     try {
       const res = await fetch("/api/search-analysis");
       const data = await res.json();
-      if (!res.ok && !data.status) {
+      if (!res.ok && !analysisItems(data).length) {
         throw new Error(data.error || "Failed to load search analysis");
       }
       renderSearchAnalysis(data);
-      if (isAnalysisActive(data.status)) {
-        setAnalysisFormBusy(true);
+      if (analysisItems(data).some((item) => isAnalysisActive(item.status))) {
         scheduleAnalysisPoll();
       } else {
-        setAnalysisFormBusy(false);
         stopAnalysisPoll();
       }
     } catch (err) {
       stopAnalysisPoll();
-      setAnalysisFormBusy(false);
       if (!background) {
         searchAnalysisContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
       }
@@ -1012,13 +1054,10 @@
   }
 
   async function submitSearchAnalysis(endpoint, body) {
-    if (analysisBusy) return;
-    const value = body.query || body.prompt || "";
-    if (value.trim().length < 3) return;
+    const isRerun = endpoint.endsWith("/rerun");
+    const value = (body.query || body.prompt || "").trim();
+    if (!isRerun && value.length < 3) return;
 
-    setAnalysisFormBusy(true);
-    searchAnalysisContent.innerHTML =
-      '<p class="empty-msg">Starting a Cursor cloud agent…</p>';
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -1028,27 +1067,32 @@
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to start analysis");
       renderSearchAnalysis(data);
-      if (isAnalysisActive(data.status)) {
+      if (analysisItems(data).some((item) => isAnalysisActive(item.status))) {
         scheduleAnalysisPoll();
-      } else {
-        setAnalysisFormBusy(false);
+      }
+      if (searchAnalysisQuery && endpoint === "/api/search-analysis") {
+        searchAnalysisQuery.value = "";
       }
     } catch (err) {
-      setAnalysisFormBusy(false);
-      searchAnalysisContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      alert(err.message);
     }
   }
 
-  async function deleteSearchAnalysis(query) {
+  async function deleteSearchAnalysis(itemId, query) {
     const label = (query || "this search").trim() || "this search";
     if (!confirm(`Delete ${label}?`)) return;
     try {
-      const res = await fetch("/api/search-analysis", { method: "DELETE" });
+      const res = await fetch(`/api/search-analysis/${encodeURIComponent(itemId)}`, {
+        method: "DELETE",
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to delete search");
-      stopAnalysisPoll();
-      setAnalysisFormBusy(false);
       renderSearchAnalysis(data);
+      if (analysisItems(data).some((item) => isAnalysisActive(item.status))) {
+        scheduleAnalysisPoll();
+      } else {
+        stopAnalysisPoll();
+      }
     } catch (err) {
       alert(err.message);
     }

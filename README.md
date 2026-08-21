@@ -75,9 +75,10 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 
 ### 12. Search Analysis
 - Type a topic and a **Cursor cloud agent** searches the live web
-- After submit, the widget **polls every 30 seconds** until the run finishes
-- When complete, it shows a **Review in Cursor** link plus **Re-run** and **Delete**
-- Ask a **follow-up** on the same agent without starting a new one
+- Run **up to 10** searches; each appears on its own line with **Review in Cursor**, **Re-run**, **Delete**, and **Follow up**
+- After submit, the widget **polls every 30 seconds** until each run finishes
+- Each line shows the analysis **expiry**; expired searches are removed from the page automatically
+- **Re-run** starts another turn on the same agent and refreshes the expiry
 - Needs a Cursor API key (`CURSOR_API_KEY`, the `cursor_api_key` setting, or `db/cursor_api_key.txt`)
 
 ### UI
@@ -239,10 +240,11 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `POST` | `/api/nic-docs/refresh` | Force-refresh NIC document search |
 | `GET` | `/api/amd-news` | Cached company-wide AMD documents from the last 14 days |
 | `POST` | `/api/amd-news/refresh` | Force-refresh AMD document search |
-| `GET` | `/api/search-analysis` | Latest Cursor search-analysis job (polls the cloud agent if still running) |
+| `GET` | `/api/search-analysis` | List Cursor search-analysis jobs (polls running agents, drops expired ones) |
 | `POST` | `/api/search-analysis` | Launch a no-repo cloud agent to research `{ "query": "..." }` |
-| `POST` | `/api/search-analysis/follow-up` | Send a follow-up prompt to the last agent `{ "prompt": "..." }` |
-| `DELETE` | `/api/search-analysis` | Remove the saved search from the dashboard |
+| `POST` | `/api/search-analysis/<id>/follow-up` | Send a follow-up prompt to one agent `{ "prompt": "..." }` |
+| `POST` | `/api/search-analysis/<id>/rerun` | Re-run that search and refresh its expiry |
+| `DELETE` | `/api/search-analysis/<id>` | Remove one search from the dashboard |
 | `GET` | `/api/history` | Cached On This Day events |
 | `POST` | `/api/history/refresh` | Force-refresh On This Day from Wikipedia |
 | `GET` | `/api/photo/bing` | Cached Bing photo |

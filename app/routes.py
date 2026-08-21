@@ -8,9 +8,10 @@ from flask import Blueprint, Response, jsonify, render_template, request, url_fo
 from app import db
 from app.cursor_agent import (
     CursorAgentError,
-    clear_analysis,
+    delete_analysis,
     follow_up_analysis,
     get_analysis,
+    rerun_analysis,
     start_analysis,
 )
 from app.history import get_today_history, refresh_today_history
@@ -177,22 +178,32 @@ def api_search_analysis_post():
         return jsonify({"error": str(exc)}), 502
 
 
-@main_bp.route("/api/search-analysis/follow-up", methods=["POST"])
-def api_search_analysis_follow_up():
+@main_bp.route("/api/search-analysis/<item_id>/follow-up", methods=["POST"])
+def api_search_analysis_follow_up(item_id: str):
     data = request.get_json(silent=True) or {}
     prompt = (data.get("prompt") or data.get("query") or "").strip()
     try:
-        return jsonify(follow_up_analysis(prompt)), 202
+        return jsonify(follow_up_analysis(item_id, prompt)), 202
     except CursorAgentError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
 
 
-@main_bp.route("/api/search-analysis", methods=["DELETE"])
-def api_search_analysis_delete():
+@main_bp.route("/api/search-analysis/<item_id>/rerun", methods=["POST"])
+def api_search_analysis_rerun(item_id: str):
     try:
-        return jsonify(clear_analysis())
+        return jsonify(rerun_analysis(item_id)), 202
+    except CursorAgentError as exc:
+        return jsonify({"error": str(exc)}), exc.status_code
+    except Exception as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/search-analysis/<item_id>", methods=["DELETE"])
+def api_search_analysis_delete(item_id: str):
+    try:
+        return jsonify(delete_analysis(item_id))
     except CursorAgentError as exc:
         return jsonify({"error": str(exc)}), exc.status_code
     except Exception as exc:

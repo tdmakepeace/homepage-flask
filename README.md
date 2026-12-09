@@ -17,18 +17,18 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Latest **UK** and **World** headlines from official BBC RSS feeds
 - Thumbnail image per story (when provided by the feed)
 - Each headline links directly to the article on **bbc.co.uk**
-- Refreshes automatically every **2 hours** while the page is open
+- Refreshes automatically every **5 minutes** while the page is open
 
 ### 3. Pollara & Vulcano
 - Recent documents and articles about **AMD Pollara** and **Vulcano NIC** from the last **14 days**
 - Powered by [Google News RSS](https://news.google.com/) (free, no API key)
 - Each item links out to the source and is tagged Pollara, Vulcano, or both
-- Refreshes automatically every **hour** while the page is open
+- Refreshes automatically every **5 minutes** while the page is open
 
 ### 4. AMD
 - Company-wide **AMD** documents and articles from the last **14 days**
 - Same Google News search as Pollara & Vulcano, scoped to AMD as a whole
-- Refreshes automatically every **hour** while the page is open
+- Refreshes automatically every **5 minutes** while the page is open
 
 ### 5. Quick Links
 - Add your own favourite links from the dashboard
@@ -44,7 +44,7 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 
 ### 7. Office temp
 - Current office temperature from the ESP32 sensor, plus **last 24 hours** and **last 7 days** charts
-- Readings are polled every **5 minutes** and kept for **8 days** in the local database
+- The sensor is read every **5 minutes**, and the open card reloads that history on the same interval. Readings are kept for **8 days**
 - On first run, existing history is copied from the standalone climate app when that database is present
 - **Refresh** takes a reading immediately
 - Collapsed by default; expand to load. The card sits above Bing Daily
@@ -63,7 +63,7 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 ### 10. Stock Ticker
 - A ticker line across the top of the dashboard for the markets you follow
 - **Search** any symbol or company name and add it to the line
-- Each pill shows the live price and the day's change (green up / red down), refreshed every 30 seconds while the page is open
+- Each pill shows the live price and the day's change (green up / red down), refreshed every **5 minutes** while the page is open
 - Click a stock to open a **pop-out chart** with selectable ranges: **1D**, **1W**, **1M**, **1Y**, **5Y**
 - Hover the chart for a price/time tooltip
 - Powered by Yahoo Finance's public endpoints (no API key), proxied server-side
@@ -101,15 +101,15 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 
 | Section | Interval |
 |---------|----------|
-| Stocks | 30s |
-| BBC News | 360s (6 min) |
-| Pollara & Vulcano | 3600s (1 h) |
-| AMD | 3600s (1 h) |
+| Stocks | 300s (5 min) |
+| BBC News | 300s (5 min) |
+| Pollara & Vulcano | 300s (5 min) |
+| AMD | 300s (5 min) |
 | Weather | 1800s (30 min) |
 | Premiership Rugby | 3600s (1 h) |
 | International Rugby | 3600s (1 h) |
 | On This Day | 43200s (12 h) |
-| Office temp | 60s (saved history; the sensor is polled every 5 min) |
+| Office temp | 300s (5 min) |
 | Bing Daily | 43200s (12 h) |
 | NASA Picture | 43200s (12 h) |
 | Search Analysis | 30s while a run is in progress |

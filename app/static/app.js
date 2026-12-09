@@ -36,16 +36,16 @@
   // Auto-refresh intervals (seconds → ms). Links has manual refresh only.
   const SECTION_INTERVALS_MS = {
     weather: 1800 * 1000,
-    news: 360 * 1000,
-    "nic-docs": 3600 * 1000,
-    "amd-news": 3600 * 1000,
+    news: 300 * 1000,
+    "nic-docs": 300 * 1000,
+    "amd-news": 300 * 1000,
     history: 43200 * 1000,
     rugby: 3600 * 1000,
     "international-rugby": 3600 * 1000,
-    "office-temp": 60 * 1000,
+    "office-temp": 300 * 1000,
     bing: 43200 * 1000,
     nasa: 43200 * 1000,
-    stocks: 30 * 1000,
+    stocks: 300 * 1000,
   };
   const sectionTimers = {};
   const themeToggle = document.getElementById("theme-toggle");

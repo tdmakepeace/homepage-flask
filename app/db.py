@@ -75,6 +75,15 @@ def init_db() -> None:
                 payload TEXT NOT NULL,
                 fetched_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS office_readings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recorded_at TEXT NOT NULL,
+                temp_c REAL NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_office_readings_recorded_at
+                ON office_readings (recorded_at);
             """
         )
 

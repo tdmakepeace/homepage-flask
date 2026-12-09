@@ -1,6 +1,6 @@
 # Home Dashboard
 
-A personal Flask homepage dashboard with a modern glassmorphism UI. It brings together weather, BBC news, AMD document watches, Premiership and International Rugby, Cursor search analysis, quick links, and historical "On This Day" events in a responsive bento-grid layout.
+A personal Flask homepage dashboard with a modern glassmorphism UI. It brings together weather, office temperature, BBC news, AMD document watches, Premiership and International Rugby, Cursor search analysis, quick links, and historical "On This Day" events in a responsive bento-grid layout.
 
 ## Features
 
@@ -42,17 +42,25 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Automatically refreshed every day at **07:00**
 - On startup, if today's data is missing, a refresh runs immediately
 
-### 7. Bing Daily
+### 7. Office temp
+- Current office temperature from the ESP32 sensor, plus **last 24 hours** and **last 7 days** charts
+- Readings are polled every **5 minutes** and kept for **8 days** in the local database
+- On first run, existing history is copied from the standalone climate app when that database is present
+- **Refresh** takes a reading immediately
+- Collapsed by default; expand to load. The card sits above Bing Daily
+- Sensor address defaults to `http://192.168.102.63/temp` (`ESP_TEMP_URL` or the `esp_temp_url` setting)
+
+### 8. Bing Daily
 - The Bing "Photo of the Day" wallpaper, with its title and copyright
 - **Refresh** button pulls a different image from the last several days of Bing archives
 - Proxied through the backend to avoid browser CORS issues (no API key required)
 
-### 8. NASA Picture
+### 9. NASA Picture
 - A NASA **Astronomy Picture of the Day**, with title and credit
 - **Refresh** button fetches a new random APOD
 - Uses NASA's `DEMO_KEY` by default; set your own key via the `nasa_api_key` setting or the `NASA_API_KEY` environment variable to raise rate limits
 
-### 9. Stock Ticker
+### 10. Stock Ticker
 - A ticker line across the top of the dashboard for the markets you follow
 - **Search** any symbol or company name and add it to the line
 - Each pill shows the live price and the day's change (green up / red down), refreshed every 30 seconds while the page is open
@@ -60,20 +68,20 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 - Hover the chart for a price/time tooltip
 - Powered by Yahoo Finance's public endpoints (no API key), proxied server-side
 
-### 10. Premiership Rugby
+### 11. Premiership Rugby
 - Upcoming **Premiership Rugby** fixtures, latest results, and the full league table
 - Top-four playoff places highlighted in the standings
 - Results are **cached locally**; use **Refresh** to pull the latest from ESPN
 - Collapsed by default (with Weather, On This Day, and BBC News); expand to load
 - Powered by ESPN's public rugby endpoints (no API key), proxied server-side
 
-### 11. International Rugby
+### 12. International Rugby
 - Next **10** international fixtures and last **10** results
 - Covers Test matches, Six Nations, Rugby Championship, Nations Championship, Lions Tour, and World Cup
 - Competition label on each match; cached locally with a **Refresh** button
 - Collapsed by default; expand to load
 
-### 12. Search Analysis
+### 13. Search Analysis
 - Type a topic and a **Cursor cloud agent** searches the live web
 - Run **up to 10** searches; each appears on its own line with **Review in Cursor**, **Re-run**, **Delete**, and **Follow up**
 - After submit, the widget **polls every 30 seconds** until each run finishes
@@ -101,6 +109,7 @@ A personal Flask homepage dashboard with a modern glassmorphism UI. It brings to
 | Premiership Rugby | 3600s (1 h) |
 | International Rugby | 3600s (1 h) |
 | On This Day | 43200s (12 h) |
+| Office temp | 60s (saved history; the sensor is polled every 5 min) |
 | Bing Daily | 43200s (12 h) |
 | NASA Picture | 43200s (12 h) |
 | Search Analysis | 30s while a run is in progress |
@@ -179,6 +188,7 @@ db/homepage.db
 | `locations` | Saved weather locations (Epsom seeded by default) |
 | `settings` | Key/value store for future API keys and credentials |
 | `history_events` | Cached Wikipedia "On This Day" events |
+| `office_readings` | Office temperature history (8 days) |
 | `timezone_clocks` | Saved world-clock timezones |
 | `stocks` | Saved stock ticker symbols |
 | `cache_entries` | Cached payloads (rugby, search analysis, and other tiles) |
@@ -225,6 +235,9 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `DISABLE_SCHEDULER` | unset | Set to `1` to disable the 07:00 history job |
 | `NASA_API_KEY` | `DEMO_KEY` | API key for NASA's Astronomy Picture of the Day |
 | `CURSOR_API_KEY` | unset | User or service-account key for the Search Analysis cloud agent. A key file at `db/cursor_api_key.txt` or the `cursor_api_key` setting also works. |
+| `ESP_TEMP_URL` | `http://192.168.102.63/temp` | Office sensor endpoint. The `esp_temp_url` setting overrides this. |
+| `POLL_SECONDS` | `300` | How often the office sensor is read |
+| `OFFICE_TEMP_SOURCE_DB` | sibling `ESP32Test/climate/temps.db` | Optional path to an existing climate database to import once |
 
 ## API Endpoints
 
@@ -247,6 +260,8 @@ Read them in Python via `app.db.get_setting("my_api_key")`.
 | `DELETE` | `/api/search-analysis/<id>` | Remove one search from the dashboard |
 | `GET` | `/api/history` | Cached On This Day events |
 | `POST` | `/api/history/refresh` | Force-refresh On This Day from Wikipedia |
+| `GET` | `/api/office-temp` | Saved office temperature and 24h / 7d history |
+| `POST` | `/api/office-temp/refresh` | Read the sensor now, then return the history |
 | `GET` | `/api/photo/bing` | Cached Bing photo |
 | `POST` | `/api/photo/bing/refresh` | Force-refresh Bing photo |
 | `GET` | `/api/photo/nasa` | Cached NASA APOD |
@@ -281,6 +296,7 @@ Homepage/
 │   ├── nic_docs.py      # Google News search for Pollara / Vulcano and company-wide AMD
 │   ├── cursor_agent.py  # Cursor cloud agent for internet search analysis
 │   ├── history.py       # Wikipedia On This Day
+│   ├── office_temp.py   # ESP32 office temperature collector and history
 │   ├── photos.py        # Bing + NASA photo integrations
 │   ├── stocks.py        # Yahoo Finance stock search/quotes/history
 │   ├── rugby.py         # Premiership Rugby standings and results (ESPN)
@@ -313,6 +329,7 @@ Homepage/
 - **Pollara & Vulcano:** [Google News RSS](https://news.google.com/) — documents from the last 14 days matching AMD Pollara or Vulcano NIC
 - **AMD:** [Google News RSS](https://news.google.com/) — company-wide AMD documents from the last 14 days
 - **History:** [Wikipedia On This Day API](https://www.mediawiki.org/wiki/API:Main_page) — refreshed daily and cached locally
+- **Office temp:** ESP32 sensor (same feed as `ESP32Test/climate`), polled on the LAN and stored locally
 - **Bing Daily:** [Bing HPImageArchive](https://www.bing.com/) — daily wallpaper, proxied server-side
 - **NASA Picture:** [NASA APOD API](https://api.nasa.gov/) — Astronomy Picture of the Day
 - **Stocks:** [Yahoo Finance](https://finance.yahoo.com/) — public quote, search, and chart endpoints, proxied server-side (no API key; for personal/educational use)

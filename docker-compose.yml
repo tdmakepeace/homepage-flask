@@ -8,4 +8,5 @@ services:
     environment:
       - DB_DIR=/app/db
       - CURSOR_API_KEY=${CURSOR_API_KEY:-}
+      - ESP_TEMP_URL=${ESP_TEMP_URL:-http://192.168.102.63/temp}
     restart: unless-stopped

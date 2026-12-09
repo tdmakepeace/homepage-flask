@@ -1,5 +1,6 @@
 """Flask routes and API endpoints."""
 
+import urllib.error
 from urllib.parse import urlparse
 
 import requests
@@ -17,6 +18,7 @@ from app.cursor_agent import (
 from app.history import get_today_history, refresh_today_history
 from app.news import get_news, refresh_news
 from app.nic_docs import get_amd_news, get_nic_docs, refresh_amd_news, refresh_nic_docs
+from app.office_temp import poll_once, snapshot
 from app.photos import get_bing_photo, get_nasa_photo, refresh_bing_photo, refresh_nasa_photo
 from app.international_rugby import get_international_rugby, refresh_international_rugby
 from app.rugby import get_rugby, refresh_rugby
@@ -255,6 +257,24 @@ def api_international_rugby_refresh():
         return jsonify(refresh_international_rugby())
     except Exception as exc:
         return jsonify({"error": str(exc)}), 502
+
+
+@main_bp.route("/api/office-temp")
+def api_office_temp():
+    return jsonify(snapshot())
+
+
+@main_bp.route("/api/office-temp/refresh", methods=["POST"])
+def api_office_temp_refresh():
+    error = None
+    try:
+        poll_once()
+    except (urllib.error.URLError, TimeoutError, ValueError, OSError) as exc:
+        error = f"Could not reach the office sensor: {exc}"
+    payload = snapshot()
+    if error:
+        payload["error"] = error
+    return jsonify(payload)
 
 
 @main_bp.route("/api/photo/bing")

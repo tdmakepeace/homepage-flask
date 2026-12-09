@@ -9,6 +9,8 @@
   const addLinkForm = document.getElementById("add-link-form");
   const locationSearch = document.getElementById("location-search");
   const locationResults = document.getElementById("location-results");
+  const officeTempContent = document.getElementById("office-temp-content");
+  const officeTempRefresh = document.getElementById("office-temp-refresh");
   const bingContent = document.getElementById("bing-content");
   const bingRefresh = document.getElementById("bing-refresh");
   const nasaContent = document.getElementById("nasa-content");
@@ -40,6 +42,7 @@
     history: 43200 * 1000,
     rugby: 3600 * 1000,
     "international-rugby": 3600 * 1000,
+    "office-temp": 60 * 1000,
     bing: 43200 * 1000,
     nasa: 43200 * 1000,
     stocks: 30 * 1000,
@@ -72,6 +75,8 @@
   const maxTimezoneClocks = window.maxTimezoneClocks || 5;
   const maxStocks = window.maxStocks || 12;
 
+  let officeTempData = null;
+  let officeChartObserver = null;
   let stockSearchTimeout = null;
   let clocksCarousel = null;
   let stocksCarousel = null;
@@ -1403,7 +1408,9 @@
     const ms = SECTION_INTERVALS_MS[loader];
     if (!ms) return;
     sectionTimers[loader] = setInterval(() => {
-      fn({ forceRefresh: true, background: true });
+      // Office temp is polled by the server. The page only re-reads saved history.
+      const forceRefresh = loader !== "office-temp";
+      fn({ forceRefresh, background: true });
     }, ms);
   }
 
@@ -1415,6 +1422,7 @@
     if (loader === "history") return loadHistory(options);
     if (loader === "rugby") return loadRugby(options);
     if (loader === "international-rugby") return loadInternationalRugby(options);
+    if (loader === "office-temp") return loadOfficeTemp(options);
     if (loader === "bing") return loadBingPhoto(options);
     if (loader === "nasa") return loadNasaPhoto(options);
     if (loader === "links") return loadLinks(options);
@@ -1451,7 +1459,12 @@
         const willExpand = card.classList.contains("is-collapsed");
         card.classList.toggle("is-collapsed", !willExpand);
         btn.setAttribute("aria-expanded", willExpand ? "true" : "false");
-        if (willExpand) ensureCardLoaded(card);
+        if (willExpand) {
+          ensureCardLoaded(card);
+          if (card.id === "office-temp-card" && officeTempData) {
+            requestAnimationFrame(() => drawOfficeCharts());
+          }
+        }
       });
     });
   }
@@ -1469,6 +1482,243 @@
       }
       loadSection(loader, { forceRefresh: true });
     });
+  }
+
+  const OFFICE_DAY_MS = 24 * 60 * 60 * 1000;
+  const OFFICE_WEEK_MS = 7 * OFFICE_DAY_MS;
+
+  function formatOfficeWhen(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleString("en-GB", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function officeChartMarkup() {
+    return `
+      <p class="office-temp-reading" id="office-temp-reading">--.-°C</p>
+      <p class="office-temp-meta" id="office-temp-meta">Loading saved readings…</p>
+      <div class="office-temp-chart">
+        <h3>Last 24 hours</h3>
+        <div class="office-temp-chart-window">
+          <canvas id="office-temp-day" data-tone="day" aria-label="Office temperature, last 24 hours"></canvas>
+        </div>
+      </div>
+      <div class="office-temp-chart">
+        <h3>Last 7 days</h3>
+        <div class="office-temp-chart-window">
+          <canvas id="office-temp-week" data-tone="week" aria-label="Office temperature, last 7 days"></canvas>
+        </div>
+      </div>
+    `;
+  }
+
+  function paintOfficeTemp(data) {
+    officeTempData = data;
+    if (!document.getElementById("office-temp-reading")) {
+      officeTempContent.innerHTML = officeChartMarkup();
+    }
+    const reading = document.getElementById("office-temp-reading");
+    const meta = document.getElementById("office-temp-meta");
+    const latest = data.latest;
+    const saved = latest && Number.isFinite(Number(latest.tempC))
+      ? `Saved ${formatOfficeWhen(latest.recordedAt)}`
+      : "No reading saved yet. The sensor is checked every 5 minutes.";
+    if (latest && Number.isFinite(Number(latest.tempC))) {
+      reading.textContent = `${Number(latest.tempC).toFixed(1)}°C`;
+    } else {
+      reading.textContent = "--.-°C";
+    }
+    meta.textContent = data.error ? `${saved} ${data.error}` : saved;
+    meta.classList.toggle("is-error", Boolean(data.error));
+    watchOfficeCharts();
+    drawOfficeCharts();
+  }
+
+  function watchOfficeCharts() {
+    if (typeof ResizeObserver === "undefined") return;
+    if (!officeChartObserver) {
+      officeChartObserver = new ResizeObserver(() => drawOfficeCharts());
+    }
+    document.querySelectorAll(".office-temp-chart-window").forEach((el) => {
+      officeChartObserver.observe(el);
+    });
+  }
+
+  function drawOfficeCharts(attempt = 0) {
+    if (!officeTempData) return;
+    const day = document.getElementById("office-temp-day");
+    if (!day) return;
+    const rect = day.getBoundingClientRect();
+    if ((rect.width < 2 || rect.height < 2) && attempt < 10) {
+      requestAnimationFrame(() => drawOfficeCharts(attempt + 1));
+      return;
+    }
+    drawTempChart(day, officeTempData.day || [], OFFICE_DAY_MS);
+    drawTempChart(
+      document.getElementById("office-temp-week"),
+      officeTempData.week || [],
+      OFFICE_WEEK_MS
+    );
+  }
+
+  function drawTempChart(canvas, points, windowMs) {
+    if (!canvas) return;
+    const ratio = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) return;
+    const ctx = canvas.getContext("2d");
+    canvas.width = Math.round(rect.width * ratio);
+    canvas.height = Math.round(rect.height * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const width = rect.width;
+    const height = rect.height;
+    ctx.clearRect(0, 0, width, height);
+
+    const tone = canvas.dataset.tone === "week" ? "--up" : "--accent";
+    const color =
+      getComputedStyle(document.documentElement).getPropertyValue(tone).trim() || "#6366f1";
+    const muted =
+      getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim() || "#94a3b8";
+
+    const parsed = (points || [])
+      .map((point) => ({ t: new Date(point.t).getTime(), temp: Number(point.tempC) }))
+      .filter((point) => Number.isFinite(point.t) && Number.isFinite(point.temp))
+      .sort((a, b) => a.t - b.t);
+
+    if (!parsed.length) {
+      ctx.fillStyle = muted;
+      ctx.font = "12px Inter, system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText("No readings in this window yet", width / 2, height / 2);
+      return;
+    }
+
+    const pad = { left: 38, right: 8, top: 12, bottom: 22 };
+    const end = Date.now();
+    const minX = Math.max(end - windowMs, parsed[0].t);
+    const maxX = Math.max(end, parsed[parsed.length - 1].t);
+    let minY = Math.min(...parsed.map((point) => point.temp));
+    let maxY = Math.max(...parsed.map((point) => point.temp));
+    if (maxY - minY < 0.8) {
+      const mid = (maxY + minY) / 2;
+      minY = mid - 0.4;
+      maxY = mid + 0.4;
+    } else {
+      const padY = (maxY - minY) * 0.15;
+      minY -= padY;
+      maxY += padY;
+    }
+
+    const xOf = (t) => pad.left + ((t - minX) / (maxX - minX || 1)) * (width - pad.left - pad.right);
+    const yOf = (value) =>
+      pad.top + (1 - (value - minY) / (maxY - minY || 1)) * (height - pad.top - pad.bottom);
+
+    ctx.font = "11px Inter, system-ui, sans-serif";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 3; i += 1) {
+      const value = minY + ((maxY - minY) * i) / 3;
+      const y = yOf(value);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+      ctx.beginPath();
+      ctx.moveTo(pad.left, y);
+      ctx.lineTo(width - pad.right, y);
+      ctx.stroke();
+      ctx.fillStyle = muted;
+      ctx.fillText(value.toFixed(1), pad.left - 6, y);
+    }
+
+    const visible = parsed.filter((point) => point.t >= minX && point.t <= maxX);
+    const series = visible.length ? visible : parsed;
+    const coords = series.map((point) => ({ x: xOf(point.t), y: yOf(point.temp) }));
+    const baseline = height - pad.bottom;
+    const gradient = ctx.createLinearGradient(0, pad.top, 0, baseline);
+    gradient.addColorStop(0, hexToRgba(color, 0.28));
+    gradient.addColorStop(1, hexToRgba(color, 0));
+
+    ctx.beginPath();
+    ctx.moveTo(coords[0].x, baseline);
+    coords.forEach((coord) => ctx.lineTo(coord.x, coord.y));
+    ctx.lineTo(coords[coords.length - 1].x, baseline);
+    ctx.closePath();
+    ctx.fillStyle = gradient;
+    ctx.fill();
+
+    ctx.beginPath();
+    coords.forEach((coord, index) => {
+      if (index === 0) ctx.moveTo(coord.x, coord.y);
+      else ctx.lineTo(coord.x, coord.y);
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    if (coords.length <= 80) {
+      coords.forEach((coord) => {
+        ctx.beginPath();
+        ctx.arc(coord.x, coord.y, 2.2, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      });
+    }
+
+    ctx.fillStyle = muted;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    const tickCount = 4;
+    const dayWindow = windowMs > OFFICE_DAY_MS;
+    for (let i = 0; i <= tickCount; i += 1) {
+      const t = minX + ((maxX - minX) * i) / tickCount;
+      const label = new Date(t).toLocaleString(
+        "en-GB",
+        dayWindow
+          ? { weekday: "short", day: "numeric" }
+          : { hour: "2-digit", minute: "2-digit" }
+      );
+      let x = xOf(t);
+      if (i === 0) {
+        ctx.textAlign = "left";
+        x = pad.left;
+      } else if (i === tickCount) {
+        ctx.textAlign = "right";
+        x = width - pad.right;
+      } else {
+        ctx.textAlign = "center";
+      }
+      ctx.fillText(label, x, baseline + 6);
+    }
+  }
+
+  async function loadOfficeTemp(options = {}) {
+    const forceRefresh = Boolean(options.forceRefresh);
+    const background = Boolean(options.background);
+    setRefreshLoading(officeTempRefresh, true);
+    if (!background && !document.getElementById("office-temp-reading")) {
+      showSkeleton(officeTempContent);
+    }
+    try {
+      const res = forceRefresh
+        ? await fetch("/api/office-temp/refresh", { method: "POST" })
+        : await fetch("/api/office-temp");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to load office temperature");
+      paintOfficeTemp(data);
+    } catch (err) {
+      if (!background) {
+        officeTempContent.innerHTML = `<p class="error-msg">${escapeHtml(err.message)}</p>`;
+      }
+    } finally {
+      setRefreshLoading(officeTempRefresh, false);
+    }
   }
 
   function loadBingPhoto(options = {}) {
@@ -2225,6 +2475,7 @@
 
     window.addEventListener("resize", () => {
       if (!stockModal.hidden && currentChart) drawChart();
+      if (officeTempData) drawOfficeCharts();
     });
   }
 
@@ -2247,6 +2498,7 @@
     bindSectionRefresh(amdNewsRefresh, "amd-news-card", "amd-news");
     bindSectionRefresh(historyRefresh, "history-card", "history");
     bindSectionRefresh(linksRefresh, "links-card", "links");
+    bindSectionRefresh(officeTempRefresh, "office-temp-card", "office-temp");
     bindSectionRefresh(bingRefresh, "bing-card", "bing");
     bindSectionRefresh(nasaRefresh, "nasa-card", "nasa");
     bindSectionRefresh(rugbyRefresh, "rugby-card", "rugby");

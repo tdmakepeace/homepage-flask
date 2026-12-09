@@ -6,6 +6,7 @@ import logging
 from flask import Flask
 
 from app import db
+from app.office_temp import start_collector
 from app.routes import main_bp
 from app.scheduler import ensure_today_history, start_scheduler, stop_scheduler
 
@@ -23,6 +24,7 @@ def create_app() -> Flask:
     with app.app_context():
         ensure_today_history()
         start_scheduler()
+        start_collector()
 
     atexit.register(stop_scheduler)
 

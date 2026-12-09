@@ -1,5 +1,10 @@
 """Entry point for running the Flask app locally."""
 
+import os
+
+# Lets the office-temperature collector skip the debug-reloader parent process.
+os.environ.setdefault("HOMEPAGE_DEBUG", "1")
+
 from app import create_app
 
 app = create_app()

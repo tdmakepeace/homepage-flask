@@ -199,6 +199,36 @@
       </div>
     </section>
 
+    <section class="card card-office-temp is-collapsed" id="office-temp-card" data-collapsible data-loader="office-temp" aria-labelledby="office-temp-title">
+      <div class="card-header">
+        <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="office-temp-content">
+          <span class="card-title">
+            <span class="card-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+              </svg>
+            </span>
+            <h2 id="office-temp-title">Office temp</h2>
+          </span>
+          <svg class="collapse-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M6 9l6 6 6-6"/>
+          </svg>
+        </button>
+        <div class="card-header-actions">
+          <button id="office-temp-refresh" class="btn-refresh" type="button" aria-label="Refresh office temperature">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <path d="M21 3v5h-5"/>
+            </svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </div>
+      <div class="card-body" id="office-temp-content">
+        <div class="skeleton-block"></div>
+      </div>
+    </section>
+
     <section class="card card-photo is-collapsed" id="bing-card" data-collapsible data-loader="bing" aria-labelledby="bing-title">
       <div class="card-header">
         <button type="button" class="card-collapse-btn" aria-expanded="false" aria-controls="bing-content">
